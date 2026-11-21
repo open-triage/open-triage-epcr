@@ -1,4 +1,5 @@
 {
+  "mobile.avpu": "Medvetandegrad (AVPU)",
   "clinicalSelect.chooseValue": "Välj ett värde",
   "clinicalSelect.search": "Sök {label}",
   "clinicalSelect.noMatches": "Inga matchande värden",

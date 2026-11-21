@@ -1,4 +1,5 @@
 import {
+  AVPU_CODES, AVPU_ELEMENT, recordedWestConsciousness,
   calculateDecisionSupportFindings,
   decisionSupportElementKey,
   decisionSupportFindingResult,
@@ -77,12 +78,13 @@ export function vitalDecisionSupport(
   configuration: ClinicalDecisionSupportConfiguration,
 ): DraftDecisionSupportAssessment {
   const calculation = instance?.decisionSupportCalculation;
-  if (calculation?.systemKey !== configuration.definition.key || calculation.version !== configuration.definition.version) {
-    return UNASSESSED_VITAL;
-  }
+  const avpu = instance?.elements.find(element => element.id === AVPU_ELEMENT)?.values[0];
+  if (!instance || (calculation && (calculation.systemKey !== configuration.definition.key || calculation.version !== configuration.definition.version))) return UNASSESSED_VITAL;
   const { fields } = configuration;
-  const values = (field: keyof typeof fields) =>
-    instance?.elements.find(({ id }) => id === decisionSupportElementKey(fields[field]))?.values ?? [];
+  const values = (field: keyof typeof fields) => {
+    const catalogField = fields[field];
+    return catalogField && instance.elements.find(({ id }) => id === decisionSupportElementKey(catalogField))?.values || [];
+  };
   const value = values("overrideColour")[0];
   const { enteredBy, enteredAt, calculatedColourWhenSelected, inheritedFromMeasurement } = value?.attributes ?? {};
   const negative = values("noWarningCriteria")[0];
@@ -91,18 +93,25 @@ export function vitalDecisionSupport(
   const observations = Object.fromEntries(Object.entries(measurement(instance)?.attributes ?? {}).flatMap(([key, value]) =>
     key.startsWith(observationPrefix) && key !== legacyPulseAttribute && typeof value === "string"
       ? [[key.slice(observationPrefix.length), value]] : []));
+  const response = recordedWestConsciousness(avpu?.kind === "coded" ? avpu.code : avpu && null, observations.consciousness);
+  delete observations.confused;
+  const confused = values("confused")[0];
+  if (confused?.kind === "scalar" && typeof confused.value === "boolean") observations.confused = confused.value ? "yes" : "no";
+  if (response) observations.consciousness = response;
+  else delete observations.consciousness;
   return {
-    calculation: calculation.status === "unassessed"
+    calculation: !calculation
+      ? UNASSESSED_DECISION_SUPPORT : calculation.status === "unassessed"
       ? { ...UNASSESSED_DECISION_SUPPORT, ...(calculation.physiology ? { physiology: calculation.physiology } : {}) }
       : { status: calculation.status, colour: calculation.colour,
         ...(calculation.criterionCode ? { criterionCode: calculation.criterionCode } : {}),
         ...(calculation.physiology ? { physiology: calculation.physiology } : {}) },
     ...(scale?.kind === "coded" ? { scale: scale.code } : {}),
     observations,
-    findings: {
+    findings: calculation || values("criteria").length || negative ? {
       criteria: values("criteria").flatMap((criterion) => criterion.kind === "coded" ? [criterion.code] : []),
       noWarningCriteria: negative?.kind === "scalar" && negative.value === true,
-    },
+    } : undefined,
     override: value?.kind === "coded" && isTriageColour(value.code) &&
       typeof enteredBy === "string" && typeof enteredAt === "string" ? {
         colour: value.code,
@@ -120,10 +129,10 @@ export function withVitalDecisionSupport(
   assessment: DraftDecisionSupportAssessment,
 ): EncounterGroupInstance {
   const { definition, fields } = configuration;
-  const managed = [fields.overrideColour, fields.categories, fields.criteria, fields.noWarningCriteria, fields.newsScale, fields.physiologyScore].map(decisionSupportElementKey);
+  const managed = [fields.overrideColour, fields.categories, fields.criteria, fields.noWarningCriteria, fields.newsScale, fields.physiologyScore, ...(fields.confused ? [fields.confused] : [])].map(decisionSupportElementKey);
   const observationPrefix = decisionSupportObservationAttribute("");
   const observationAttributes = Object.fromEntries(Object.entries(assessment.observations ?? {})
-    .filter(([key, value]) => key !== "pulse" && value !== "").map(([key, value]) => [decisionSupportObservationAttribute(key), value]));
+    .filter(([key, value]) => key !== "pulse" && key !== "confused" && (key !== "consciousness" || value === "C") && value !== "").map(([key, value]) => [decisionSupportObservationAttribute(key), value]));
   const elements = instance.elements.filter(({ id }) => !managed.includes(id)).map((element) => element.id !== "eVitals.01" ? element : ({
     ...element,
     values: element.values.map((value, index) => index > 0 ? value : {
@@ -137,7 +146,28 @@ export function withVitalDecisionSupport(
       },
     }),
   }));
-  function writeCodes(field: keyof typeof fields, codes: readonly string[], attributes?: EncounterElement["values"][number]["attributes"]) {
+  const consciousness = assessment.observations?.consciousness;
+  const code = consciousness && AVPU_CODES[consciousness];
+  const avpuIndex = elements.findIndex(element => element.id === AVPU_ELEMENT);
+  const previous = elements[avpuIndex]?.values[0];
+  if (code && !(previous?.kind === "coded" && previous.code === code)) {
+    const element = { id: AVPU_ELEMENT, values: [{ occurrenceId: previous?.occurrenceId ?? `${instance.instanceId}:avpu`,
+      kind: "coded" as const, code }] };
+    if (avpuIndex === -1) elements.push(element);
+    else elements[avpuIndex] = element;
+  } else if (consciousness === "" && avpuIndex !== -1) {
+    elements.splice(avpuIndex, 1);
+  }
+  const confused = assessment.observations?.confused;
+  if (fields.confused && (confused === "yes" || confused === "no")) {
+    const key = decisionSupportElementKey(fields.confused);
+    const previous = instance.elements.find(element => element.id === key)?.values[0];
+    const value = confused === "yes";
+    elements.push({ id: key, values: [previous?.kind === "scalar" && previous.value === value ? previous : {
+      kind: "scalar", value, occurrenceId: previous?.occurrenceId ?? `${instance.instanceId}:confused`,
+    }] });
+  }
+  function writeCodes(field: Exclude<keyof typeof fields, "confused">, codes: readonly string[], attributes?: EncounterElement["values"][number]["attributes"]) {
     if (!codes.length) return;
     const configured = fields[field];
     if (configured.datatype !== "coded") throw new Error(`Invalid decision support field: ${field}`);

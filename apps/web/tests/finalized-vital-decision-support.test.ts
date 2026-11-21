@@ -1,3 +1,4 @@
+import { vitalDecisionSupport, withVitalDecisionSupport } from "../app/vital-decision-support";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ClinicalDecisionSupportConfiguration, DecisionSupportCatalogElement, DecisionSupportFieldName, EncounterDocument, EncounterGroupInstance, FinalizedDecisionSupportCalculation, TriageColour } from "@open-triage/contracts";
@@ -27,6 +28,7 @@ const configuration: ClinicalDecisionSupportConfiguration = {
     categories: { ...westField("categories", "Categories"), recurrence: "multiple" },
     criteria: { ...westField("criteria", "Criteria"), recurrence: "multiple" },
     noWarningCriteria: westField("noWarningCriteria", "NoWarningCriteria", "boolean"),
+    confused: westField("confused", "Confused", "boolean"),
     newsScale: westField("newsScale", "NewsScale"),
     physiologyScore: { ...westField("physiologyScore", "PhysiologyScore", "number"), readOnly: true, integer: true },
   },
@@ -216,4 +218,43 @@ test("an intervening legacy measurement supplies no decisions while the latest r
   assert.equal(assessment.scale, "copd");
   assert.equal(assessment.override, null);
   assert.equal(assessment.findings, undefined);
+});
+
+test("triage records the four NEMSIS AVPU codes and reads historical confusion without inventing an AVPU response", () => {
+  const instance = vital("vital", "2026-11-21T09:00:00Z", { status: "unassessed", colour: null });
+  for (const [response, code] of Object.entries({ A: "3326001", V: "3326003", P: "3326005", U: "3326007" })) {
+    const stored = withVitalDecisionSupport(instance, configuration, {
+      ...vitalDecisionSupport(instance, configuration), observations: { consciousness: response },
+    });
+    const avpu = stored.elements.find(element => element.id === "eVitals.26")?.values[0];
+    assert.equal(avpu?.kind === "coded" && avpu.code, code);
+    assert.equal(vitalDecisionSupport(stored, configuration).observations?.consciousness, response);
+    assert.equal(stored.elements.find(element => element.id === "eVitals.01")?.values[0]?.attributes?.["decisionSupportObservation:consciousness"], undefined);
+  }
+  const legacy = { ...instance, elements: instance.elements.map(element => ({
+    ...element, values: element.values.map(value => ({ ...value, attributes: { "decisionSupportObservation:consciousness": "C" } })),
+  })) };
+  const reopened = vitalDecisionSupport(legacy, configuration);
+  assert.equal(reopened.observations?.consciousness, "C");
+  assert.ok(!withVitalDecisionSupport(legacy, configuration, reopened).elements.some(element => element.id === "eVitals.26"));
+});
+
+test("a stationary timeline edit refreshes an existing WEST score and preserves the separate confusion finding", () => {
+  const root = vital("finalized", "2026-11-21T09:00:00Z", { status: "unassessed", colour: null }, "green");
+  const row = withVitalDecisionSupport(root, configuration, {
+    ...vitalDecisionSupport(root, configuration), scale: "standard", observations: { consciousness: "A", confused: "yes" },
+  });
+  const state = { ...INITIAL_SHELL_STATE, encounter: { ...INITIAL_SHELL_STATE.encounter, document: report([row]) } };
+  const opened = transitionShell(state, { type: "vitals-opened", id: row.instanceId });
+  const edited = transitionShell(opened, { type: "vitals-value-changed", field: "respiratoryRate", value: "30" });
+  const saved = transitionShell(edited, { type: "vitals-saved", existingDecisionSupport: configuration });
+  const result = saved.encounter.document.groups.find(group => group.id === "eVitals.VitalGroup")?.instances[0];
+  const assessment = vitalDecisionSupport(result, configuration);
+  assert.deepEqual(assessment.observations, { consciousness: "A", confused: "yes" });
+  assert.equal(assessment.calculation.physiology?.points.consciousness, 3);
+  assert.equal(assessment.calculation.physiology?.points.respiratoryRate, 3);
+  const repeat = transitionShell(saved, { type: "vitals-started", id: "next", decisionSupport: configuration,
+    date: "2026-11-21", time: "10:00" });
+  assert.equal(vitalDraftSuggestions(repeat.vitalDraft).confused, undefined);
+  assert.equal(vitalDraftDecisionSupport(repeat.vitalDraft, configuration).observations?.confused, undefined);
 });

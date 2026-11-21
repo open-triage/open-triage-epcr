@@ -9,7 +9,7 @@
   <description>
     <original_author id="organisation">OpenTriage</original_author>
     <lifecycle_state>in_development</lifecycle_state>
-    <other_details id="WEST definition">west-a-2025 1.0.0-draft.6</other_details>
+    <other_details id="WEST definition">west-a-2025 1.0.0-draft.7</other_details>
     <other_details id="Clinical criteria">https://mellanarkiv-offentlig.vgregion.se/alfresco/s/archive/stream/public/v1/source/available/sofia/su1226-506079272-668/surrogate/WEST%20A%202025%20%C3%96stra.pdf</other_details>
     <other_details id="Physiology">https://mellanarkiv-offentlig.vgregion.se/alfresco/s/archive/stream/public/v1/source/available/sofia/skas13221-468498705-9/surrogate/WEST%20samt%20h%C3%A4nvisningsst%C3%B6d%20SkaS.pdf</other_details>
     <details>
@@ -23,10 +23,10 @@
     </details>
   </description>
   <uid>
-    <value>168f1958-8515-5735-937d-77ec773430e3</value>
+    <value>bf63e9f4-0d15-5b80-ab3b-7f1b6004b3bd</value>
   </uid>
   <template_id>
-    <value>OpenTriage WEST-A 1.0.0-draft.6</value>
+    <value>OpenTriage WEST-A 1.0.0-draft.7</value>
   </template_id>
   <concept>WEST-A adult triage</concept>
   <definition xsi:type="C_ARCHETYPE_ROOT">
@@ -2764,7 +2764,7 @@
                         </occurrences>
                         <node_id/>
                         <item xsi:type="C_STRING">
-                          <list>1.0.0-draft.6</list>
+                          <list>1.0.0-draft.7</list>
                         </item>
                       </children>
                     </attributes>

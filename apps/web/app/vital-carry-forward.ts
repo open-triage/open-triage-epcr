@@ -1,6 +1,6 @@
 import { recordedVitalValues } from "./canonical-events";
 import {
-  type ClinicalDecisionSupportConfiguration, type DraftDecisionSupportAssessment, type EncounterDocument,
+  AVPU_ELEMENT, type ClinicalDecisionSupportConfiguration, type DraftDecisionSupportAssessment, type EncounterDocument,
 } from "@open-triage/contracts";
 import {
   compareVitalMeasurements, vitalMeasurementOrder, type VitalMeasurementOrder,
@@ -59,7 +59,13 @@ export function vitalReadingHistory(document: EncounterDocument, elements: reado
     const order = vitalMeasurementOrder(instance);
     if (!order) return [];
     const observations = configuration ? vitalDecisionSupport(instance, configuration).observations : undefined;
-    return [{ ...order, readings: { ...recordedVitalValues(document, instance, elements), ...observations } }];
+    const readings = { ...recordedVitalValues(document, instance, elements), ...observations };
+    delete readings.confused;
+    // A legacy confusion finding or an exceptional AVPU value is not a repeatable AVPU response.
+    if (readings.consciousness === "C" || (!readings.consciousness && instance.elements.some(element => element.id === AVPU_ELEMENT))) {
+      readings.consciousness = "";
+    }
+    return [{ ...order, readings }];
   }).sort(compareVitalMeasurements);
 }
 

@@ -1,5 +1,5 @@
 import { provisionalVitalProps } from "./provisional-vital";
-import { decisionSupportExplicitInputs, decisionSupportScale, type DecisionSupportDefinition,
+import { AVPU_CODES, avpuResponse, decisionSupportExplicitInputs, decisionSupportScale, type DecisionSupportDefinition, type DecisionSupportCatalogElement,
   type DraftDecisionSupportAssessment } from "@open-triage/contracts";
 import { resolveMessage } from "../app/localization";
 import { useId } from "react";
@@ -52,19 +52,30 @@ export function VitalDecisionSupportScale({ definition, assessment, language, su
   </div>;
 }
 
-export function VitalDecisionSupportObservations({ definition, assessment, language, suggestions = {}, points, onObservation }: {
+export function VitalDecisionSupportObservations({ definition, confusedField, assessment, language, suggestions = {}, points, onObservation }: {
   readonly definition: DecisionSupportDefinition;
   readonly assessment: DraftDecisionSupportAssessment;
   readonly suggestions?: Readonly<Record<string, string>>;
   readonly language: string;
+  readonly confusedField?: DecisionSupportCatalogElement;
   readonly points?: Readonly<Record<string, number>>;
   readonly onObservation: (key: string, value: string) => void;
 }) {
+  const id = useId();
+  const locale = language === "sv" ? confusedField?.localization?.sv : undefined;
   const scale = decisionSupportScale(definition, assessment.scale);
   return <>
     {decisionSupportExplicitInputs(definition, scale).filter(({ key }) => key !== "oxygen").map(({ key, values }) =>
       <VitalDecisionSupportObservation key={key} input={key} suggestion={suggestions[key]} values={values} value={assessment.observations?.[key] ?? ""}
         language={language} points={points ? points[key] ?? null : undefined} onObservation={onObservation} />)}
+    {confusedField && <VitalField id={id} label={locale?.label || confusedField.title} help={locale?.description || confusedField.definition}>
+      {describedBy => <select id={id} aria-describedby={describedBy} value={assessment.observations?.confused ?? ""}
+        onChange={event => onObservation("confused", event.target.value)}>
+        <option value="">{resolveMessage(language, "mobile.westObservationUnset")}</option>
+        <option value="yes">{resolveMessage(language, "review.yes")}</option>
+        <option value="no">{resolveMessage(language, "review.no")}</option>
+      </select>}
+    </VitalField>}
   </>;
 }
 
@@ -79,10 +90,16 @@ function VitalDecisionSupportObservation({ input, suggestion, values, value, lan
 }) {
   const id = useId();
   const t = (key: string) => resolveMessage(language, key);
-  return <VitalField id={id} label={t(`mobile.westObservation.${input}`)} pointsLabel={vitalPointsLabel(language, points)}>
-    {(describedBy) => <select id={id} {...provisionalVitalProps(suggestion, language, candidate => onObservation(input, candidate))} aria-describedby={describedBy} value={suggestion ?? value} onChange={(event) => onObservation(input, event.target.value)}>
+  const avpu = input === "consciousness";
+  const selected = suggestion ?? value;
+  return <VitalField id={id} label={t(avpu ? "mobile.avpu" : `mobile.westObservation.${input}`)} pointsLabel={vitalPointsLabel(language, points)}>
+    {(describedBy) => <select id={id} {...provisionalVitalProps(suggestion, language, candidate => onObservation(input, candidate))}
+      aria-describedby={describedBy} value={avpu ? AVPU_CODES[selected] ?? selected : selected}
+      onChange={(event) => onObservation(input, avpu ? avpuResponse(event.target.value) ?? "" : event.target.value)}>
       <option value="">{t("mobile.westObservationUnset")}</option>
-      {values.map((option) => <option key={option} value={option}>{t(`mobile.westObservation.${input}.${option}`)}</option>)}
+      {avpu && selected === "C" && <option value="C" disabled>{t("mobile.westObservation.consciousness.C")}</option>}
+      {(avpu ? Object.keys(AVPU_CODES) : values).map(option => <option key={option} value={avpu ? AVPU_CODES[option] : option}>
+        {t(`mobile.westObservation.${input}.${option}`)}</option>)}
     </select>}
   </VitalField>;
 }

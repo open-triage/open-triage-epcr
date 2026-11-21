@@ -23,6 +23,7 @@ type CodeChoice = CatalogDraftCustomCodedElement["choices"][number];
 
 const logger = new Logger("DecisionSupport");
 const slugByField = {
+  confused: "Confused",
   categories: "Categories",
   criteria: "Criteria",
   noWarningCriteria: "NoWarningCriteria",
@@ -82,10 +83,14 @@ function elementIdentity(namespace: string, slug: string): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
+function organizationFieldSlug(organizationId: string, field: DecisionSupportFieldName) {
+  return `Org${organizationId.replaceAll("-", "")}_${slugByField[field]}`;
+}
+
 export function decisionSupportCatalogFields(definition: DecisionSupportDefinition, organizationId: string):
 ClinicalDecisionSupportConfiguration["fields"] {
   function base(field: DecisionSupportFieldName, recurrence: "single" | "multiple") {
-    const slug = `Org${organizationId.replaceAll("-", "")}_${slugByField[field]}`;
+    const slug = organizationFieldSlug(organizationId, field);
     const english = westCatalogText(field, "en");
     const swedish = westCatalogText(field, "sv");
     return {
@@ -119,6 +124,7 @@ ClinicalDecisionSupportConfiguration["fields"] {
   }
   const scale = definition.assessment.elements.newsScale;
   return {
+    ...(definition.assessment.elements.confused ? { confused: { ...base("confused", "single"), datatype: "boolean" as const, constraints: {} } } : {}),
     categories: findingField("categories"),
     criteria: findingField("criteria"),
     noWarningCriteria: { ...base("noWarningCriteria", "single"), datatype: "boolean", constraints: {} },
@@ -187,12 +193,14 @@ export async function pinShippedDecisionSupport(
   const serialized = JSON.stringify(definition);
   await manager.query(`insert into catalog.decision_support_definition (system_key,version,definition)
     values ($1,$2,$3::json) on conflict (system_key,version) do nothing`, [key, definition.version, serialized]);
-  const [pin] = await manager.query<Array<{ id: string; identical: boolean }>>(`select id, definition::text=$3 as identical
-    from catalog.decision_support_definition where system_key=$1 and version=$2`, [key, definition.version, serialized]);
+  const confusedId = elementIdentity(DECISION_SUPPORT_NAMESPACE, organizationFieldSlug(organizationId, "confused"));
+  const [pin] = await manager.query<Array<{ id: string; identical: boolean; has_confused: boolean }>>(`select id, definition::text=$3 as identical,
+    exists(select 1 from forms.custom_element_definition where id=$4) as has_confused
+    from catalog.decision_support_definition where system_key=$1 and version=$2`, [key, definition.version, serialized, confusedId]);
   if (!pin?.identical) {
     throw invalidConfiguration(`Shipped decision support ${key}/${definition.version} differs from its registered version`);
   }
-  if (registerElements) {
+  if (registerElements || !pin.has_confused) {
     const fields = JSON.stringify(Object.values(decisionSupportCatalogFields(definition, organizationId)));
     await manager.query(`insert into catalog.element_identity (id,namespace,canonical_key)
       select id,namespace,namespace || '.' || slug from jsonb_to_recordset($1::jsonb) as x(id uuid,namespace text,slug text)

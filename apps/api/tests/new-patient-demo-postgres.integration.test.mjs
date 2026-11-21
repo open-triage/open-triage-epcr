@@ -155,7 +155,7 @@ integration("new demo patients support the generated-report lifecycle without a 
     assert.equal((await settingsService.get("fixture-owner")).decisionSupportSystem, null);
     assert.equal((await setDecisionSupport(WEST_A_DECISION_SUPPORT_KEY)).decisionSupportSystem, WEST_A_DECISION_SUPPORT_KEY);
     const registered = await catalogs.decisionSupportElements("fixture-owner");
-    assert.equal(registered.length, 6);
+    assert.equal(registered.length, 7);
     assert.ok(registered.every(({ correlatesTo }) => correlatesTo === "eVitals.VitalGroup"));
     assert.ok(registered.find(({ decisionSupportField }) => decisionSupportField === "criteria").choices
       .some(({ code }) => code === "allergy.none"));
@@ -170,7 +170,7 @@ integration("new demo patients support the generated-report lifecycle without a 
     const westOpened = await service.reopen("demo", westReport.reportId);
     const west = westOpened.report.clinicalForm.decisionSupport;
     assert.equal(west.definition.key, WEST_A_DECISION_SUPPORT_KEY);
-    assert.equal(west.definition.version, "1.0.0-draft.6");
+    assert.equal(west.definition.version, "1.0.0-draft.7");
     assert.deepEqual(Object.keys(west.definition.assessment.elements.newsScale.values), ["standard", "obstetric", "copd"]);
     assert.equal(west.fields.overrideColour.id, registered.find(({ decisionSupportField }) =>
       decisionSupportField === "overrideColour").id);
@@ -205,18 +205,19 @@ integration("new demo patients support the generated-report lifecycle without a 
       commandId: randomUUID(), expectedRevision, authorId: userId, groups, occurrences,
     });
 
-    await assert.rejects(saveVital(westOpened.report.revision, [groups[0], {
-      id: vitalGroupId, groupId: "eVitals.VitalGroup", ordinal: 0, parentGroupInstanceId: sectionId, documentedTime: measuredAt,
-    }], [measurement, scale]), /one effective color/);
-    await assert.rejects(saveVital(westOpened.report.revision, groups, [measurement]), /one configured NEWS scale/);
-    await assert.rejects(saveVital(westOpened.report.revision, groups, [measurement, scale]), /one effective color/);
-    await assert.rejects(saveVital(westOpened.report.revision, groups, [measurement, {
+    const stationaryId = randomUUID();
+    const stationary = await saveVital(westOpened.report.revision, [groups[0], {
+      id: stationaryId, groupId: "eVitals.VitalGroup", ordinal: 5, parentGroupInstanceId: sectionId,
+    }], [{ ...scale, id: randomUUID(), groupInstanceId: stationaryId }]);
+    await assert.rejects(saveVital(stationary.revision, groups, [measurement]), /one configured NEWS scale/);
+    await assert.rejects(saveVital(stationary.revision, groups, [measurement, scale]), /one effective color/);
+    await assert.rejects(saveVital(stationary.revision, groups, [measurement, {
       ...manual, sourceAttributes: { ...manual.sourceAttributes, enteredBy: ordinaryUserId },
     }]), /authorized author/);
-    await assert.rejects(saveVital(westOpened.report.revision, [
+    await assert.rejects(saveVital(stationary.revision, [
       groups[0], { ...groups[1], decisionSupportCalculation: { ...calculation, colour: "green", status: "definitive" } },
     ], [measurement, scale]), /does not match the supported inputs/);
-    const saved = await saveVital(westOpened.report.revision, groups, [measurement, scale, manual]);
+    const saved = await saveVital(stationary.revision, groups, [measurement, scale, manual]);
     const downgraded = await saveVital(saved.revision, [], [{ ...manual, value: { ...manual.value, code: "green" },
       sourceAttributes: { ...manual.sourceAttributes, enteredAt: "2026-10-20T12:02:00+02:00" } }]);
     const reloaded = (await service.reopen("demo", westReport.reportId)).report.document.groups
@@ -266,9 +267,10 @@ integration("new demo patients support the generated-report lifecycle without a 
 
     const observation = {
       ...measurement, sourceAttributes: {
-        "decisionSupportObservation:oxygen": "air", "decisionSupportObservation:consciousness": "A",
+        "decisionSupportObservation:oxygen": "air",
       },
     };
+    const avpu = { id: randomUUID(), groupInstanceId: vitalGroupId, elementId: "eVitals.26", value: { kind: "coded", code: "3326001" } };
     const childGroup = (groupId) => ({ id: randomUUID(), groupId, ordinal: 0, parentGroupInstanceId: vitalGroupId });
     const pressure = childGroup("eVitals.BloodPressureGroup");
     const temperature = childGroup("eVitals.TemperatureGroup");
@@ -286,13 +288,16 @@ integration("new demo patients support the generated-report lifecycle without a 
     const complete = { ...assessment, decisionSupportCalculation: { ...assessment.decisionSupportCalculation, status: "definitive",
       physiology: { total: 1, colour: "yellow", points: { respiratoryRate: 0, spo2: 0, oxygen: 0, systolic: 0,
         diastolic: 1, heartRate: 0, consciousness: 0, temperature: 0 } } } };
-    const measured = [observation, obstetric, sbp, dbp, temp, spo2, respiration, numeric("eVitals.10", heart.id, 70)];
+    const confusion = numeric(decisionSupportElementKey(west.fields.confused), vitalGroupId, false, "boolean");
+    const measured = [confusion, avpu, observation, obstetric, sbp, dbp, temp, spo2, respiration, numeric("eVitals.10", heart.id, 70)];
     await assert.rejects(saveVital(findingsSaved.revision, [complete, pressure, temperature, heart], [...measured,
       { ...score, value: { ...score.value, value: 2 } },
     ]), /NEWS score does not match/);
     const completeSaved = await saveVital(findingsSaved.revision, [complete, pressure, temperature, heart], [...measured, score]);
     const scored = (await service.reopen("demo", westReport.reportId)).report.document.groups
       .find(({ id }) => id === "eVitals.VitalGroup").instances.find(({ instanceId }) => instanceId === vitalGroupId);
+    assert.equal(scored.elements.find(({ id }) => id === confusion.elementId).values[0].value, false);
+    await assert.rejects(saveVital(completeSaved.revision, [], [{ ...confusion, value: { ...confusion.value, value: true } }]), /NEWS score does not match/);
     assert.deepEqual(scored.decisionSupportCalculation, complete.decisionSupportCalculation);
     assert.equal(scored.elements.find(({ id }) => id === score.elementId).values[0].value, 1);
     await assert.rejects(saveVital(completeSaved.revision, [], [{ ...dbp, value: { ...dbp.value, value: "P" } }]), /NEWS score does not match/);

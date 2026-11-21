@@ -3,9 +3,9 @@ import { useLocalDateTime } from "./local-date-time";
 
 import { resolveCatalogElementText, resolveCatalogGroupText } from "../app/catalog-localization";
 import { resolveMessage } from "../app/localization";
-import { clinicalInstantParts, useAgencyTimeZone } from "../app/agency-time-zone";
+import { useAgencyTimeZone } from "../app/agency-time-zone";
 import type { FormLanguage } from "../app/form-localization";
-import { effectiveDecisionSupportColour, type ClinicalFormConfiguration, type EncounterDocument, type EncounterGroupInstance, type EncounterValue } from "@open-triage/contracts";
+import { decisionSupportElementKey, type ClinicalFormConfiguration, type EncounterDocument, type EncounterGroupInstance, type EncounterValue } from "@open-triage/contracts";
 import React, { createContext, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import {
   addRepeatingGroupOccurrence,
@@ -23,7 +23,7 @@ import { getNemsisGroup, requireNemsisDataElement } from "../app/nemsis-data-mod
 import { editScalarOccurrence, scalarControlPresentation, stationaryDateTimeDefault, type ScalarControlPresentation, type ScalarValidationFinding } from "../app/stationary-scalar";
 import { configuredStationaryCodedField, editStationaryCodedValue } from "../app/stationary-coded-value";
 import type { CompiledStationaryGroup, StationaryElementPlacement } from "../app/stationary-layout";
-import { stationaryActionLabel, stationaryDisplayLabel, triageGroupLabel } from "../app/stationary-label";
+import { stationaryActionLabel, stationaryDisplayLabel } from "../app/stationary-label";
 import { StationaryCodedOccurrencesField, StationaryCodedValueField } from "./stationary-coded-field";
 import { StationaryScalarOccurrences } from "./stationary-scalar-occurrences";
 import { StationaryScalarControl } from "./stationary-scalar-control";
@@ -32,17 +32,13 @@ import { StationaryValidationMessages, stationaryFindingSeverity } from "./stati
 import { actionableStationaryFindings, stationaryReviewFindings, validateStationaryRecord } from "../app/stationary-validation";
 import { bundledEncounterDefinition, INITIAL_SHELL_STATE, reviewEncounter } from "../app/standard-encounter";
 import { withoutDemoProvenance } from "../app/demo-provenance";
-import { provisionalVitalReadings, vitalReadingHistory, vitalDecisionSnapshot, withCarriedVitalDecisions, type VitalDecisionEdits } from "../app/vital-carry-forward";
-import { chooseVitalOverride, UNASSESSED_VITAL, vitalAssessmentWithFindings, vitalDecisionSupport, vitalRecordedLocalTime, withVitalDecisionSupport, withVitalMeasurementOffset } from "../app/vital-decision-support";
-import { VitalDecisionSupport } from "./vital-decision-support";
-import { VitalDecisionSupportScale, VitalDecisionSupportObservations } from "./vital-decision-support-scoring";
-import { vitalMeasurementValues } from "../app/canonical-events";
+import { provisionalVitalReadings, vitalReadingHistory } from "../app/vital-carry-forward";
+import { RepeatedCustomFields, setCustomOccurrence } from "./repeated-custom-fields";
+import { refreshFinalizedVital } from "../app/canonical-events";
 
 export { stationaryGroupValidationFindings } from "../app/stationary-record";
 
 function groupLabels(placement: CompiledStationaryGroup, clinicalForm: ClinicalFormConfiguration | undefined, language: FormLanguage) {
-  const triage = triageGroupLabel(placement.id, clinicalForm?.decisionSupport, language);
-  if (triage) return { label: triage, actionLabel: triage.toLocaleLowerCase(language) };
   const name = placement.presentation.label ?? getNemsisGroup(placement.id)?.name;
   return {
     label: resolveCatalogGroupText(clinicalForm?.catalogGroups, placement.id, language, name ?? stationaryDisplayLabel(placement.id)),
@@ -230,15 +226,9 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
     entry?.elements.find(({ id }) => id === "eVitals.01")?.values[0];
   const [initialMeasurement] = useState(() => measurementValue(instance));
   const timeChanged = measurementValue(instance) !== initialMeasurement;
-  const assessVitals = configuration && clinicianId && placement.mode !== "read-only" &&
-    placement.id === configuration.definition.assessment.group && (isNew || instance?.decisionSupportCalculation);
-  const [assessment, setAssessment] = useState(() => configuration ? vitalDecisionSupport(instance, configuration) : UNASSESSED_VITAL);
-  const [snapshot] = useState(() => isNew && assessVitals ? vitalDecisionSnapshot(draft, configuration) : undefined);
-  const [decisionEdits, setDecisionEdits] = useState<VitalDecisionEdits>({});
-  const [readingHistory] = useState(() => isNew && placement.id === "eVitals.VitalGroup" ? vitalReadingHistory(draft, [
-    ...bundledEncounterDefinition.events.vitals.fields.map(field => field.reference),
-    ...Object.values(configuration?.definition.inputs ?? {}).flatMap(input => "element" in input ? [input.element] : []),
-  ], configuration) : undefined);
+  const west = placement.id === configuration?.definition.assessment.group ? configuration : undefined;
+  const [readingHistory] = useState(() => isNew && placement.id === "eVitals.VitalGroup" ? vitalReadingHistory(draft,
+    bundledEncounterDefinition.events.vitals.fields.map(field => field.reference)) : undefined);
   const [enteredReadings, setEnteredReadings] = useState<Record<string, true>>({});
   const confirmReading = (key: string) => setEnteredReadings(previous => ({ ...previous, [key]: true }));
   const [defaultMeasurement] = useState(() => readingHistory
@@ -246,20 +236,7 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
   const enteredMeasurement = measurementValue(instance);
   const measurementInstant = enteredMeasurement?.kind === "scalar" && typeof enteredMeasurement.value === "string"
     ? enteredMeasurement.value : defaultMeasurement;
-  const decisions = snapshot
-    ? withCarriedVitalDecisions(assessment, snapshot, instanceId, measurementInstant, decisionEdits) : assessment;
-  const timedInstance = assessVitals && instance ? withVitalMeasurementOffset(instance, timeZone, timeChanged) : instance;
-  const measurements = configuration && instance ? vitalMeasurementValues(draft, instance,
-    Object.values(configuration.definition.inputs).flatMap((input) => "element" in input ? [input.element] : [])) : {};
-  const localTime = vitalRecordedLocalTime(timedInstance)
-    ?? (measurementInstant ? clinicalInstantParts(measurementInstant, timeZone)?.time : undefined) ?? "";
-  const liveAssessment = configuration
-    ? vitalAssessmentWithFindings(decisions, configuration.definition, localTime, measurements) : decisions;
   const suggestions = provisionalVitalReadings(readingHistory, instanceId, measurementInstant, enteredReadings);
-  const newsPreview = configuration
-    ? vitalAssessmentWithFindings(decisions, configuration.definition, localTime, measurements, suggestions) : liveAssessment;
-  const [missingColour, setMissingColour] = useState(false);
-  const overrideRef = useRef<HTMLSelectElement>(null);
   const liveFindings = useMemo(() => placement.mode === "read-only" ? [] : stationaryDialogFindings(draft, clinicalForm), [clinicalForm, draft, placement.mode]);
   useEffect(() => {
     const animationFrame = window.requestAnimationFrame(() => {
@@ -296,30 +273,8 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
   const { label, actionLabel } = groupLabels(placement, clinicalForm, language);
   const validationFindings = stationaryGroupValidationFindings(draft, liveFindings, placement.id, instance.instanceId);
   const groupOnlyFindings = validationFindings.filter((finding) => !(finding.target.fieldId ?? finding.target.elementId));
-  const save = () => {
-    if (!assessVitals || !configuration) return onSave(draft);
-    if (!effectiveDecisionSupportColour(liveAssessment.calculation, liveAssessment.override?.colour)) {
-      setMissingColour(true);
-      overrideRef.current?.focus();
-      return;
-    }
-    let next = draft;
-    if (!instance.elements.some((element) => element.id === "eVitals.01")) {
-      const addedTime = editScalarOccurrence(draft, {
-        groupId: placement.id, groupInstanceId: instance.instanceId, elementId: "eVitals.01",
-        input: defaultMeasurement ?? stationaryDateTimeDefault(draft, { groupId: placement.id, groupInstanceId: instance.instanceId }),
-      });
-      if (!addedTime.ok) return;
-      next = addedTime.document;
-    }
-    onSave({ ...next, groups: next.groups.map((group) => group.id !== placement.id ? group
-      : { ...group, instances: group.instances.map((entry) => entry.instanceId !== instance.instanceId ? entry
-        : withVitalDecisionSupport(withVitalMeasurementOffset(entry, timeZone, timeChanged || !initialMeasurement), configuration, liveAssessment)) }) });
-  };
-  const changeObservation = (key: string, value: string) => {
-    confirmReading(key);
-    setAssessment(previous => ({ ...previous, observations: { ...previous.observations, [key]: value } }));
-  };
+  const westFields = Object.values(west?.fields ?? {});
+  const save = () => onSave(west ? refreshFinalizedVital(draft, instance.instanceId, west, timeZone, timeChanged) : draft);
 
   return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
     if (event.target === event.currentTarget) onCancel();
@@ -329,27 +284,6 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
         <div><p className="eyebrow">{t(isNew ? "stationary.newRow" : editable ? "stationary.editRow" : "stationary.viewRow")}</p><h2 id={titleId}>{t(isNew ? "stationary.addNamed" : editable ? "stationary.editNamed" : "stationary.viewNamed", { label: actionLabel })}</h2></div>
         <button className="stationary-dialog-close" type="button" aria-label={t("stationary.closeDialog")} title={t("stationary.close")} onClick={onCancel}>×</button>
       </div>
-      {assessVitals && configuration && clinicianId && <VitalDecisionSupport definition={configuration.definition} assessment={liveAssessment}
-        language={language} overrideRef={overrideRef} missingColour={missingColour}
-        onOverride={(colour) => {
-          setMissingColour(false);
-          const enteredAt = new Date().toISOString();
-          const next = chooseVitalOverride(liveAssessment, colour, clinicianId, enteredAt);
-          if (next === liveAssessment) return;
-          setDecisionEdits((previous) => ({ ...previous, override: true }));
-          setAssessment((previous) => ({ ...previous, override: next.override }));
-        }} />}
-      {assessVitals && configuration && editable && <>
-        <VitalDecisionSupportScale definition={configuration.definition} assessment={newsPreview} suggestions={suggestions} showPendingScore language={language} onObservation={changeObservation}
-          onScale={(scale) => {
-            setDecisionEdits((previous) => ({ ...previous, scale: true }));
-            setAssessment((previous) => ({ ...previous, scale }));
-          }} />
-        <div className="vital-grid">
-          <VitalDecisionSupportObservations definition={configuration.definition} assessment={newsPreview} suggestions={suggestions} language={language}
-            onObservation={changeObservation} />
-        </div>
-      </>}
       <VitalSuggestionsContext.Provider value={{ readings: suggestions, confirm: confirmReading }}>
       <div className="stationary-group-dialog-fields">
         {placement.elements.map((element, index) => editable && element.mode !== "read-only"
@@ -357,6 +291,22 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
           : <ReadOnlyGroupField key={element.id} instance={instance} placement={element} findings={validationFindings} catalogFields={clinicalForm?.catalogFields} />)}
         {!placement.elements.length && <p>{t("stationary.noDirectFields")}</p>}
       </div>
+      {westFields.map(field => <fieldset key={field.id} disabled={!editable || field.readOnly}>
+        <RepeatedCustomFields document={draft} language={language} targetInstanceId={instance.instanceId}
+          fields={[{ key: field.id, source: { kind: "custom", elementDefinitionId: field.id } }]}
+          definitions={{ [field.id]: field }} onDocumentChange={next => {
+            if (field === west?.fields.overrideColour && clinicianId) {
+              const row = repeatingGroupInstances(next, placement.id).find(candidate => candidate.instanceId === instance.instanceId);
+              const value = row?.elements.find(element => element.id === decisionSupportElementKey(field))?.values[0];
+              if (value?.kind === "coded") {
+                const attributes = { enteredBy: clinicianId, enteredAt: new Date().toISOString(),
+                  calculatedColourWhenSelected: instance.decisionSupportCalculation?.colour ?? null };
+                next = setCustomOccurrence(next, field, instance.instanceId, { ...value, attributes }, value.occurrenceId);
+              }
+            }
+            onDraftChange(next);
+          }} />
+      </fieldset>)}
       <NestedGroupContents document={draft} placement={placement} parentInstanceId={instance.instanceId} findings={liveFindings} clinicalForm={clinicalForm} onDocumentChange={onDraftChange} />
       </VitalSuggestionsContext.Provider>
       {editable && <div className="note-dialog-actions">

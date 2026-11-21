@@ -1,7 +1,7 @@
 import type { ClinicalDecisionSupportConfiguration, EncounterDocument, EncounterGroupInstance, EncounterValue } from "@open-triage/contracts";
 import { clinicianOwnedAttributes, DEMO_FALLBACK_DATE, hasDemoProvenance, withoutDemoProvenance } from "./demo-provenance";
 import { finalizedVitalDecisionSupport } from "./finalized-vital-decision-support";
-import { legacyMeasurementPulse } from "./vital-decision-support";
+import { legacyMeasurementPulse, vitalAssessmentWithFindings, vitalDecisionSupport, vitalRecordedLocalTime, withVitalDecisionSupport, withVitalMeasurementOffset } from "./vital-decision-support";
 import { stableDraftId } from "./draft-report";
 import type { EncounterDefinition } from "./encounter-definition";
 import { getNemsisDataElement, resolveNemsisElementValues, requireNemsisDataElement } from "./nemsis-data-model";
@@ -71,6 +71,22 @@ export function vitalMeasurementValues(document: EncounterDocument, root: Encoun
     const source = instanceForElement(document, root, id);
     return [id, source ? scalar(source, id) : ""];
   }));
+}
+
+export function refreshFinalizedVital(document: EncounterDocument, instanceId: string, configuration: ClinicalDecisionSupportConfiguration,
+  zone: string | null, timeChanged: boolean): EncounterDocument {
+  const group = document.groups.find(row => row.id === configuration.definition.assessment.group);
+  const instance = group?.instances.find(row => row.instanceId === instanceId);
+  if (!group || !instance?.decisionSupportCalculation) return document;
+  const timed = withVitalMeasurementOffset(instance, zone, timeChanged);
+  const measurements = vitalMeasurementValues(document, timed, Object.values(configuration.definition.inputs)
+    .flatMap(input => "element" in input ? [input.element] : []));
+  const assessment = vitalAssessmentWithFindings(vitalDecisionSupport(timed, configuration), configuration.definition,
+    vitalRecordedLocalTime(timed) ?? "", measurements);
+  const updated = withVitalDecisionSupport(timed, configuration, assessment);
+  return { ...document, groups: document.groups.map(current => current !== group ? current : {
+    ...group, instances: group.instances.map(row => row === instance ? updated : row),
+  }) };
 }
 
 /** Missing fields may be suggested from older rows. An explicit unavailable value stops the search. */

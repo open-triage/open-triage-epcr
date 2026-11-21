@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "key": "west-a-2025",
   "name": "WEST-A",
-  "version": "1.0.0-draft.6",
+  "version": "1.0.0-draft.7",
   "catalogKey": "nemsis-3.5.1",
   "fhir": {
     "fhirVersion": "4.0.1",
@@ -300,6 +300,10 @@
           "exclusiveWithinCategory": true,
           "triageColour": null
         }
+      },
+      "confused": {
+        "kind": "custom",
+        "type": "explicitBoolean"
       },
       "noWarningCriteria": {
         "kind": "custom",
@@ -3955,6 +3959,10 @@
         "en": "Clinical criteria or explicit negative findings documented by category.",
         "sv": "Kliniska kriterier eller uttryckligen negativa fynd dokumenterade per kategori."
       }
+    },
+    "confused": {
+      "title": { "en": "Confused", "sv": "Förvirrad" },
+      "description": { "en": "New or worsening confusion at this measurement.", "sv": "Nytillkommen eller förvärrad förvirring vid denna mätning." }
     },
     "noWarningCriteria": {
       "title": {

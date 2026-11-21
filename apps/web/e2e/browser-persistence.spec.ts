@@ -422,18 +422,21 @@ const westOverrideField = { id: "cb884a4d-10ba-56d4-b1d4-8d5e8ea2af2c", namespac
   choices: westDefinition.assessment.result.overrideAllowed.map((code) => ({ code, label: code })),
 };
 const westFixtureCoded = (name: string) => ({
+  id: name, title: name, definition: "", recurrence: "single", correlatesTo: "eVitals.VitalGroup",
+  permittedNotValues: [], permittedPertinentNegatives: [],
   namespace: "west.opentriage.org", slug: `Fixture${name}`, datatype: "coded",
   codeSystem: `https://opentriage.org/codes/west-a-2025/${name}`, choices: [],
 });
 const westDecisionSupport = {
   definition: westDefinition, fields: {
-    overrideColour: westOverrideField,
+    overrideColour: { ...westFixtureCoded("OverrideColour"), ...westOverrideField },
     categories: westFixtureCoded("Categories"),
     criteria: westFixtureCoded("Criteria"),
+    confused: { ...westFixtureCoded("Confused"), datatype: "boolean" },
     noWarningCriteria: { ...westFixtureCoded("NoWarningCriteria"), datatype: "boolean" },
     newsScale: { ...westFixtureCoded("NewsScale"), choices: Object.entries(westDefinition.assessment.elements.newsScale.values)
       .map(([code, scale]) => ({ code, label: scale.label.en })) },
-    physiologyScore: { ...westFixtureCoded("PhysiologyScore"), datatype: "number", integer: true },
+    physiologyScore: { ...westFixtureCoded("PhysiologyScore"), datatype: "number", integer: true, readOnly: true },
   },
 } as unknown as ClinicalDecisionSupportConfiguration;
 
@@ -785,7 +788,15 @@ test("Mobile WEST scores the selected NEWS scale and syncs only a complete integ
   await pulse.fill("70");
   await temperature.fill("37,9");
   await dialog.getByRole("combobox", { name: "Oxygen", exact: true }).selectOption("air");
-  await dialog.getByRole("combobox", { name: "Consciousness", exact: true }).selectOption("A");
+  const avpu = dialog.getByRole("combobox", { name: "Level of responsiveness (AVPU)", exact: true });
+  expect(await avpu.locator("option").evaluateAll(options => options.map(option => option.getAttribute("value"))))
+    .toEqual(["", "3326001", "3326003", "3326005", "3326007"]);
+  await avpu.selectOption("3326001");
+  await expect(output).toHaveText("0");
+  const confused = dialog.getByRole("combobox", { name: "Confused", exact: true });
+  await confused.selectOption("yes");
+  await expect(output).toHaveText("3");
+  await confused.selectOption("no");
   await expect(output).toHaveText("0");
   await expect(output).toHaveAccessibleName("NEWS2 total");
   await expect(result).toHaveText("Unassessed");
@@ -829,6 +840,8 @@ test("Mobile WEST scores the selected NEWS scale and syncs only a complete integ
   expect(group?.decisionSupportCalculation).toMatchObject({ status: "definitive", colour: "orange",
     physiology: { total: 5, colour: "orange", points: { oxygen: 2, spo2: 3 } } });
   expect(commands[0]!.occurrences).toEqual(expect.arrayContaining([
+    expect.objectContaining({ elementId: "west.opentriage.org.FixtureConfused", value: expect.objectContaining({ kind: "boolean", value: false }) }),
+    expect.objectContaining({ elementId: "eVitals.26", value: expect.objectContaining({ kind: "coded", code: "3326001" }) }),
     expect.objectContaining({ elementId: "eVitals.10", value: expect.objectContaining({ kind: "integer", value: 70 }) }),
     expect.objectContaining({ groupInstanceId: group?.id, elementId: "west.opentriage.org.FixtureNewsScale",
       value: expect.objectContaining({ kind: "coded", code: "copd" }) }),
@@ -869,12 +882,12 @@ test("Mobile WEST repeat vitals preview previous readings and only save confirme
   const override = dialog.getByRole("combobox", { name: "WEST override" });
   const systolic = dialog.getByRole("textbox", { name: /Systolic BP/ });
   const oxygen = dialog.getByRole("combobox", { name: "Oxygen", exact: true });
-  const consciousness = dialog.getByRole("combobox", { name: "Consciousness", exact: true });
+  const consciousness = dialog.getByRole("combobox", { name: "Level of responsiveness (AVPU)", exact: true });
   await add.click();
   await scale.selectOption("copd");
   await systolic.fill("85");
   await oxygen.selectOption("air");
-  await consciousness.selectOption("A");
+  await consciousness.selectOption("3326001");
   await dialog.getByRole("combobox", { name: "WEST category" }).selectOption("infection");
   await selectWestFinding(page, "No criteria met");
   await override.selectOption("red");
@@ -889,7 +902,7 @@ test("Mobile WEST repeat vitals preview previous readings and only save confirme
   await expect(systolic).toHaveValue("");
   await expect(systolic).toHaveAttribute("placeholder", "85");
   await expect(oxygen).toHaveValue("air");
-  await expect(consciousness).toHaveValue("A");
+  await expect(consciousness).toHaveValue("3326001");
   await expect(dialog.getByRole("status", { name: /provisional/i })).toContainText("3");
   await systolic.click();
   await expect(systolic).toHaveValue("85");
@@ -932,50 +945,43 @@ test("Mobile WEST repeat vitals preview previous readings and only save confirme
     .some(({ elementId }) => elementId === "west.opentriage.org.FixturePhysiologyScore")).toBe(false);
 });
 
-test("Stationary Vitals uses the same WEST finalization rule while retaining its field editor", async ({ page }) => {
+test("Stationary keeps Vitals and saves ordinary WEST fields without finalizing triage", async ({ page }) => {
   test.skip(!serverBacked, "requires OPEN_TRIAGE_E2E_SERVER_MODE=true");
   await installRoutes(page, true, undefined, {
     definition: { schemaVersion: 1, sections: [{ key: "eVitalsSection", fields: [
       { key: "measured", source: { kind: "nemsis", elementId: "eVitals.01" } },
       { key: "respirations", source: { kind: "nemsis", elementId: "eVitals.14" } },
       { key: "pain", source: { kind: "nemsis", elementId: "eVitals.27" } },
-    ] }] }, catalogFields: {}, decisionSupport: westDecisionSupport,
+    ] }] }, catalogFields: {}, decisionSupport: westDecisionSupport, customFields: westDecisionSupport.fields,
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Open call", exact: true }).click();
   await page.getByRole("button", { name: "Stationary", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Triage", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Vitals/i })).toBeVisible();
   const group = page.locator('[data-group-id="eVitals.VitalGroup"]');
-  await expect(group.getByRole("heading", { name: "Triage", exact: true })).toBeVisible();
-  await group.getByRole("button", { name: "Add triage", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Add triage", exact: true });
-  const save = dialog.getByRole("button", { name: "Add row" });
-  const override = dialog.getByRole("combobox", { name: "WEST override" });
-  await save.click();
-  await expect(override).toBeFocused();
-  await expect(dialog.getByRole("alert")).toContainText("choose a WEST color");
+  await group.getByRole("button", { name: /^Add / }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("combobox", { name: "WEST override" })).toHaveCount(0);
+  const scale = dialog.locator('[data-element-id="west.opentriage.org.FixtureNewsScale"]');
+  await scale.getByRole("button", { name: "Add value" }).click();
+  await scale.getByRole("combobox").selectOption("code:copd");
+  const confused = dialog.locator('[data-element-id="west.opentriage.org.FixtureConfused"]');
+  await confused.getByRole("button", { name: "Add value" }).click();
+  await confused.getByRole("combobox").selectOption("true");
   const respiratoryRate = dialog.locator('[data-element-id="eVitals.14"] input').first();
   await respiratoryRate.fill("30");
-  await respiratoryRate.press("Tab");
-  await override.selectOption("yellow");
   const synced = page.waitForRequest(`**/api/reports/${reportId}/draft-changes`);
-  await save.click();
+  await dialog.getByRole("button", { name: "Add row" }).click();
   await expect(dialog).toHaveCount(0);
   const command = (await synced).postDataJSON();
   expect(command.groups.find(({ groupId }: { groupId: string }) => groupId === "eVitals.VitalGroup"))
-    .toMatchObject({ documentedTime: expect.any(String), decisionSupportCalculation: {
-      systemKey: westDefinition.key, version: westDefinition.version,
-    } });
-  expect(command.occurrences.find(({ elementId }: { elementId: string }) =>
-    elementId === "west.opentriage.org.FixtureOverrideColour").value.code).toBe("yellow");
-  await group.getByRole("button", { name: "Add triage", exact: true }).click();
-  await expect(respiratoryRate).toHaveAttribute("placeholder", "30");
-  await expect(dialog.getByRole("status", { name: /provisional/i })).toContainText("3");
-  await respiratoryRate.press("Enter");
-  await expect(respiratoryRate).toHaveValue("30");
-  await respiratoryRate.fill("16");
-  await respiratoryRate.press("Tab");
-  await expect(dialog.getByRole("status", { name: /NEWS2/ })).toContainText("0");
+    .not.toHaveProperty("decisionSupportCalculation");
+  expect(command.occurrences).toContainEqual(expect.objectContaining({
+    elementId: "west.opentriage.org.FixtureConfused", value: expect.objectContaining({ kind: "boolean", value: true }),
+  }));
+  expect(command.occurrences).toContainEqual(expect.objectContaining({
+    elementId: "west.opentriage.org.FixtureNewsScale", value: expect.objectContaining({ code: "copd" }),
+  }));
 });
 
 for (const persistentStorage of [true, false]) {

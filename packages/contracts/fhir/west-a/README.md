@@ -4,7 +4,7 @@
 
 ## Terminology mapping
 
-The `fhir` section of the [WEST-A definition](../../../../defines/decision_support/west-a-2025.json) maps OpenTriage `west-a-2025` definition `1.0.0-draft.6` to public package `west-a.triage#0.1.0`, built 2026-11-20 at 09:48:26 UTC. The package SHA-256 is `27786ceb491e6cd537c063c332631873302cfcba280d0d14272dce7cceb23362`. The continuous build can change under the same version. [Public package](https://build.fhir.org/ig/vadi2/west-a-triage-ig/package.tgz) · [Triage profile](https://build.fhir.org/ig/vadi2/west-a-triage-ig/en/StructureDefinition-west-a-triage-observation.html)
+The `fhir` section of the [WEST-A definition](../../../../defines/decision_support/west-a-2025.json) maps OpenTriage `west-a-2025` definition `1.0.0-draft.7` to public package `west-a.triage#0.1.0`, built 2026-11-20 at 09:48:26 UTC. The package SHA-256 is `27786ceb491e6cd537c063c332631873302cfcba280d0d14272dce7cceb23362`. The continuous build can change under the same version. [Public package](https://build.fhir.org/ig/vadi2/west-a-triage-ig/package.tgz) · [Triage profile](https://build.fhir.org/ig/vadi2/west-a-triage-ig/en/StructureDefinition-west-a-triage-observation.html)
 
 | OpenTriage data | Exchange representation |
 | --- | --- |

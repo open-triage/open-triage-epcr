@@ -243,7 +243,9 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
     () => documentTimeline(encounter.document, zone),
     [encounter.document, zone],
   );
-  const decisionSupport = report?.clinicalForm?.decisionSupport;
+  const clinicalForm = report?.clinicalForm;
+  const decisionSupport = presentationMode === "mobile" ? clinicalForm?.decisionSupport : undefined;
+  const displayForm = clinicalForm && { ...clinicalForm, decisionSupport };
   const latestWestLevel = useMemo(() => latestFinalizedVitalDecisionSupport(encounter.document, decisionSupport),
     [encounter.document, decisionSupport]);
   const clinicalEvents = useMemo(() => encounterEvents(encounter.document, encounterDefinition, zone, decisionSupport),
@@ -300,7 +302,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
   const westFrameColour = mobileWestEnabled
     ? (previewWestDraft ? westEffectiveColour ?? "gray" : latestWestLevel?.colour)
     : undefined;
-  const vitalDefinition = mobileDisplayDefinition(encounterDefinition, language, report?.clinicalForm).events.vitals;
+  const vitalDefinition = mobileDisplayDefinition(encounterDefinition, language, displayForm).events.vitals;
   const westPoints = newsPreview.calculation.physiology?.points;
   const westDefinition = decisionSupport?.definition;
   const activeWestScale = westDefinition && decisionSupportScale(westDefinition, westDraft.scale);
@@ -1155,7 +1157,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
             customGroups={report?.clinicalForm?.customGroups}
             catalogGroups={report?.clinicalForm?.catalogGroups}
             validation={report?.clinicalForm?.validation}
-            decisionSupport={decisionSupport}
+            decisionSupport={clinicalForm?.decisionSupport}
             clinicianId={session.user.id}
             onDocumentChange={(document) => dispatch({ type: "document-opened", document })}
           />
@@ -1191,7 +1193,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
         </section>}
       {presentationMode === "stationary" && stationaryTimelineOpen && <WorkspaceSidebar anchor={encounterHeader} id="stationary-timeline-sidebar" className="stationary-timeline-sidebar" label={t("mobile.encounterTimeline")} onEscape={closeStationaryTimeline}>
         <EncounterTimeline events={timelineEvents} validationStatuses={eventValidationStatuses} definition={displayDefinition}
-          clinicalForm={report?.clinicalForm} headingId="stationary-timeline-heading" language={language} onClose={closeStationaryTimeline} onOpenTextNote={openTextNote} onOpenPhoto={openPhoto} onOpenAudio={openAudio} onOpenEvent={openTimelineEvent} />
+          clinicalForm={displayForm} headingId="stationary-timeline-heading" language={language} onClose={closeStationaryTimeline} onOpenTextNote={openTextNote} onOpenPhoto={openPhoto} onOpenAudio={openAudio} onOpenEvent={openTimelineEvent} />
       </WorkspaceSidebar>}
       {presentationMode === "mobile" && shell.view === "checklist" && (
         <section className="content-panel checklist-panel" aria-labelledby="checklist-heading">
@@ -1365,7 +1367,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
               onScale={(value) => dispatch({ type: "vitals-scale-changed", value })}
               onObservation={(key, value) => dispatch({ type: "vitals-observation-changed", key, value })} />}
             <div className="vital-grid">
-              {decisionSupport && <VitalDecisionSupportObservations definition={decisionSupport.definition} assessment={newsPreview} suggestions={suggestions} language={language}
+              {decisionSupport && <VitalDecisionSupportObservations confusedField={decisionSupport.fields.confused} definition={decisionSupport.definition} assessment={newsPreview} suggestions={suggestions} language={language}
                 points={westPoints ?? {}}
                 onObservation={(key, value) => dispatch({ type: "vitals-observation-changed", key, value })} />}
               {decisionSupport && additionalVitalInputs(decisionSupport, bundledEncounterDefinition).map((input) =>
@@ -1407,7 +1409,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
                 westOverrideRef.current?.focus();
                 return;
               }
-              dispatch({ type: "vitals-saved", decisionSupport });
+              dispatch({ type: "vitals-saved", decisionSupport, existingDecisionSupport: clinicalForm?.decisionSupport });
             }}>{shell.vitalDraft.isNew ? vitalDefinition.labels.add : vitalDefinition.labels.save}</button></div>
           </section>
         </div>

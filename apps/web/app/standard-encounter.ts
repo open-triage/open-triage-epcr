@@ -11,7 +11,7 @@ import { effectiveDecisionSupportColour, type ClinicalDecisionSupportConfigurati
 import { chooseVitalOverride, legacyPulseRate, UNASSESSED_VITAL, vitalAssessmentWithFindings, vitalDecisionSupport, vitalRecordedLocalTime, withVitalDecisionSupport, withVitalMeasurementOffset } from "./vital-decision-support";
 import syntheticEncounterDocument from "./data/synthetic-encounter-document.json";
 import { loadEncounterDocument } from "./encounter-document";
-import { encounterEvents, removeCanonicalEvent, saveCanonicalEvent, vitalMeasurementValues } from "./canonical-events";
+import { encounterEvents, refreshFinalizedVital, removeCanonicalEvent, saveCanonicalEvent, vitalMeasurementValues } from "./canonical-events";
 import { clearStationaryDemoData } from "./stationary-demo-data";
 import { DEMO_FALLBACK_DATE } from "./demo-provenance";
 import { getNemsisDataElement } from "./nemsis-data-model";
@@ -150,7 +150,7 @@ export type ShellAction =
   | { readonly type: "vitals-null-changed"; readonly field: VitalField; readonly value: NullValue }
   | { readonly type: "vitals-cancelled" }
   | { readonly type: "vitals-removed" }
-  | { readonly type: "vitals-saved"; readonly decisionSupport?: ClinicalDecisionSupportConfiguration }
+  | { readonly type: "vitals-saved"; readonly existingDecisionSupport?: ClinicalDecisionSupportConfiguration; readonly decisionSupport?: ClinicalDecisionSupportConfiguration }
   | { readonly type: "vitals-scale-changed"; readonly value: string }
   | { readonly type: "vitals-observation-changed"; readonly key: string; readonly value: string }
   | { readonly type: "vitals-measurement-changed"; readonly elementId: string; readonly value: string }
@@ -632,12 +632,12 @@ export function transitionShell(state: ShellState, action: ShellAction, definiti
       const event = events.find((candidate) => candidate.id === action.id && candidate.vitals);
       if (!event?.vitals) return state;
       const config = action.decisionSupport;
-      const instance = config && state.encounter.document.groups.find(({ id }) => id === config.definition.assessment.group)
+      const instance = state.encounter.document.groups.find(({ id }) => id === definition.events.vitals.references.group)
         ?.instances.find(({ instanceId }) => instanceId === event.id);
       const additional = config && additionalVitalInputs(config, definition);
       return { ...state, vitalDraft: { id: event.id, date: event.date ?? DEMO_FALLBACK_DATE, time: event.time,
         dateTime: event.dateTime, values: { ...EMPTY_VITALS, ...event.vitals, nullValues: event.vitals.nullValues ?? {} },
-        isNew: false, ...(config ? { decisionSupport: vitalDecisionSupport(instance, config), recordedLocalTime: vitalRecordedLocalTime(instance),
+        isNew: false, recordedLocalTime: vitalRecordedLocalTime(instance), ...(config ? { decisionSupport: vitalDecisionSupport(instance, config),
           ...(instance && additional ? { additionalMeasurements: vitalMeasurementValues(state.encounter.document, instance, additional.map(({ element }) => element)) } : {}) } : {}) } };
     }
     case "vitals-time-changed":
@@ -696,6 +696,8 @@ export function transitionShell(state: ShellState, action: ShellAction, definiti
           ? { ...group, instances: group.instances.map((instance) => instance.instanceId === draft.id
             ? withVitalDecisionSupport(withVitalMeasurementOffset(instance, state.timeZone ?? null,
               !draft.recordedLocalTime), configuration, assessment) : instance) } : group) };
+      } else if (action.existingDecisionSupport && !draft.isNew) {
+        document = refreshFinalizedVital(document, draft.id, action.existingDecisionSupport, state.timeZone ?? null, !draft.recordedLocalTime);
       }
       return { ...state, view: "timeline", vitalDraft: null, encounter: { ...state.encounter, document } };
     }

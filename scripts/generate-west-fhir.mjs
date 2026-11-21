@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   calculateDecisionSupportFindings, decisionSupportCriterionAvailable, decisionSupportFindingCategories,
   decisionSupportFindingResult, decisionSupportMeasurementLocalTime, decisionSupportPhysiology,
-  effectiveDecisionSupportColour, isTriageColour, SWEDISH_PATIENT_IDENTIFIER_NAMESPACES,
+  westConsciousnessForScore, effectiveDecisionSupportColour, isTriageColour, SWEDISH_PATIENT_IDENTIFIER_NAMESPACES,
 } from "@open-triage/contracts";
 import { shippedWestDefinition, westFhirMapping as map } from "../defines/decision_support/west-localization.mjs";
 
@@ -51,8 +51,8 @@ export function buildWestFhirBundle(source, patient, { includeIncomplete = false
     !baseUrl.search && !baseUrl.hash, "Supply a FHIR resource base URL");
   const ref = resource => ({ reference: baseUrl.href.replace(/\/?$/, "/") + resource.resourceType + "/" + resource.id });
   assert.equal(source.definitionKey, definition.key);
-  // Drafts 5 and 6 have identical clinical rules and exchange mappings.
-  assert.ok(["1.0.0-draft.5", "1.0.0-draft.6"].includes(source.definitionVersion), "Unsupported WEST definition version");
+  // These revisions share the same WEST-A exchange profiles.
+  assert.ok(["1.0.0-draft.5", "1.0.0-draft.6", "1.0.0-draft.7"].includes(source.definitionVersion), "Unsupported WEST definition version");
   assert.ok(Object.hasOwn(definition.assessment.elements.newsScale.values, source.scale), "Unknown WEST scale");
   assert.ok((includeIncomplete && !source.primaryCategory) || Object.hasOwn(map.complaint, source.primaryCategory), "An explicit primary WEST complaint is required");
   assert.match(source.measurementId, /^[A-Za-z0-9.-]{1,44}$/);
@@ -63,7 +63,8 @@ export function buildWestFhirBundle(source, patient, { includeIncomplete = false
     : decisionSupportMeasurementLocalTime(source.measurementInstant, source.utcOffsetMinutes);
   const findings = decisionSupportFindingResult(definition, source.findings, localTime);
   assert.ok(findings.valid, "Invalid WEST findings");
-  const { oxygen, consciousness } = source.observations;
+  const { oxygen } = source.observations;
+  const consciousness = westConsciousnessForScore(source.observations);
   assert.ok(oxygen == null || definition.inputs.oxygen.values.includes(oxygen), "Invalid oxygen status");
   assert.ok(consciousness == null || Object.hasOwn(acvpu, consciousness), "Invalid ACVPU code");
   const physiology = decisionSupportPhysiology(definition, source.scale, source.measurements, source.observations);

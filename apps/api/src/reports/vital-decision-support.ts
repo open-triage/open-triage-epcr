@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { UnprocessableEntityException } from "@nestjs/common";
 import {
-  calculateDecisionSupportFindings, decisionSupportElementKey, decisionSupportFindingResult,
+  AVPU_ELEMENT, recordedWestConsciousness, calculateDecisionSupportFindings, decisionSupportElementKey, decisionSupportFindingResult,
   decisionSupportMeasurementLocalTime, decisionSupportObservationAttribute, decisionSupportPhysiology, effectiveDecisionSupportColour, isTriageColour,
   type ClinicalDecisionSupportConfiguration, type FinalizedDecisionSupportCalculation,
 } from "@open-triage/contracts";
@@ -88,17 +88,18 @@ export async function validateVitalOverrideProvenance(
   return accepted;
 }
 
-/** Older vital groups may predate mandatory WEST finalization on this installation. */
+/** A stationary vital may receive its first WEST calculation in a later edit. */
 export async function newlyFinalizedVitals(
   manager: EntityManager, report: PinnedReport,
   groups: ReadonlyArray<DraftGroupMutation>, configuration?: ClinicalDecisionSupportConfiguration,
 ): Promise<Set<string>> {
   if (!configuration) return new Set();
-  const ids = groups.filter((group) => group.groupId === configuration.definition.assessment.group && !group.tombstone)
+  const ids = groups.filter((group) => group.groupId === configuration.definition.assessment.group && group.decisionSupportCalculation && !group.tombstone)
     .map(({ id }) => id);
   if (!ids.length) return new Set();
   const old = await manager.query<Array<{ id: string }>>(`
-    select id from clinical.group_instance where report_id = $1 and id = any($2::uuid[]) and tombstoned_at is null
+    select id from clinical.group_instance where report_id = $1 and id = any($2::uuid[])
+      and decision_support_calculation is not null and tombstoned_at is null
   `, [report.id, ids]);
   const finalized = new Set(ids);
   for (const { id } of old) finalized.delete(id);
@@ -115,7 +116,7 @@ export async function assertFinalizedVitalDecisions(
   if (!configuration) return;
   const { definition, fields } = configuration;
   const measurementKeys = Object.values(definition.inputs).flatMap((input) => "element" in input ? [input.element] : []);
-  const measurementElements = new Set(["eVitals.01", ...measurementKeys]);
+  const measurementElements = new Set(["eVitals.01", AVPU_ELEMENT, ...measurementKeys]);
   const affected = new Set(groups.map(({ id }) => id));
   const changesByGroup = new Set([...assessedGroups.map(({ id }) => id), ...newlyFinalized]);
   for (const occurrence of occurrences) {
@@ -126,6 +127,7 @@ export async function assertFinalizedVitalDecisions(
     if (occurrence.groupInstanceId && measurementElements.has(occurrence.elementId)) affected.add(occurrence.groupInstanceId);
   }
   if (!affected.size && !changesByGroup.size) return;
+  const confusedKey = fields.confused && decisionSupportElementKey(fields.confused);
   const keys = {
     override: decisionSupportElementKey(fields.overrideColour),
     categories: decisionSupportElementKey(fields.categories),
@@ -183,12 +185,16 @@ export async function assertFinalizedVitalDecisions(
         and value.element_id = any($4::text[]) and value.tombstoned_at is null
     ) inputs on true
     where vital.report_id = $1 and vital.id in (select id from vital_roots) and vital.tombstoned_at is null
-  `, [report.id, [...affected], [...changesByGroup], [...Object.values(keys), ...measurementKeys], definition.assessment.group]);
+  `, [report.id, [...affected], [...changesByGroup], [...Object.values(keys), ...(confusedKey ? [confusedKey] : []), AVPU_ELEMENT, ...measurementKeys], definition.assessment.group]);
   for (const row of rows) {
     const { decision_support_calculation: calculation, inputs } = row;
     const inputCodes = (elementKey: string) => inputs.filter(({ elementId }) => elementId === elementKey).map(({ code }) => code);
     const colours = inputCodes(keys.override);
-    if (!calculation && !changesByGroup.has(row.id)) continue;
+    if (row.group_id !== definition.assessment.group) throw new UnprocessableEntityException("Decision support fields require a vital occurrence");
+    if (!calculation) {
+      if (inputs.some(({ elementId }) => elementId === keys.score)) throw new UnprocessableEntityException("A calculated NEWS score requires a finalized assessment");
+      continue;
+    }
     const override = colours.length === 1 && isTriageColour(colours[0]) ? colours[0] : null;
     const criteria = inputCodes(keys.criteria);
     const categories = inputCodes(keys.categories);
@@ -215,6 +221,15 @@ export async function assertFinalizedVitalDecisions(
     const observationPrefix = decisionSupportObservationAttribute("");
     const observations = Object.fromEntries(Object.entries(row.recorded_attributes ?? {}).flatMap(([key, value]) =>
       key.startsWith(observationPrefix) && typeof value === "string" ? [[key.slice(observationPrefix.length), value]] : []));
+    delete observations.confused;
+    const confused = inputs.find(({ elementId }) => elementId === confusedKey)?.boolean;
+    if (typeof confused === "boolean") observations.confused = confused ? "yes" : "no";
+    const avpu = inputs.find(({ elementId }) => elementId === AVPU_ELEMENT);
+    if (avpu) {
+      const response = recordedWestConsciousness(avpu.code, observations.consciousness);
+      if (response) observations.consciousness = response;
+      else delete observations.consciousness;
+    }
     const measurements = Object.fromEntries(measurementKeys.flatMap((key) => {
       const value = inputs.find(({ elementId }) => elementId === key)?.measurement;
       return value == null ? [] : [[key, value]];
@@ -230,7 +245,7 @@ export async function assertFinalizedVitalDecisions(
         ("criterionCode" in calculation ? calculation.criterionCode : undefined) !== ("criterionCode" in expected ? expected.criterionCode : undefined))) {
       throw new UnprocessableEntityException("The calculated vital result does not match the supported inputs");
     }
-    if (row.group_id !== definition.assessment.group || !row.documented_time || !row.recorded_time ||
+    if (!row.documented_time || !row.recorded_time ||
         new Date(row.recorded_time).getTime() !== new Date(row.documented_time).getTime() ||
         calculation?.systemKey !== definition.key || calculation.version !== definition.version ||
         (colours.length > 0 && (!override || !definition.assessment.result.overrideAllowed.includes(override))) ||

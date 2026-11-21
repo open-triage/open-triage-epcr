@@ -1,4 +1,4 @@
-import { calculateDecisionSupportFindings, decisionSupportElementKey, decisionSupportFindingResult, decisionSupportMeasurementLocalTime, decisionSupportObservationAttribute, decisionSupportPhysiology, evaluateValidationBundleSafely, validationRuleScope, COS_ELEMENT_MAPPINGS, cosMedicationUnitIsRate } from './dist/index.js';
+import { AVPU_CODES, AVPU_ELEMENT, recordedWestConsciousness, calculateDecisionSupportFindings, decisionSupportElementKey, decisionSupportFindingResult, decisionSupportMeasurementLocalTime, decisionSupportObservationAttribute, decisionSupportPhysiology, evaluateValidationBundleSafely, validationRuleScope, COS_ELEMENT_MAPPINGS, cosMedicationUnitIsRate } from './dist/index.js';
 
 const PROVENANCE = 'stationary-populate-v1';
 const attributes = () => ({ 'x-open-triage-demo': PROVENANCE });
@@ -73,11 +73,16 @@ export function finalizeSyntheticVitals(document, configuration, createId, fallb
       occurrenceId: createId('west-time:' + root.instanceId), attributes: attributes() };
     const observations = {};
     const timeAttributes = { ...time.attributes };
-    for (const [key, fixtureValue] of Object.entries({ oxygen: 'air', consciousness: 'A' })) {
-      const attr = decisionSupportObservationAttribute(key);
-      const value = timeAttributes[attr] ?? (!saved && timeAttributes['x-open-triage-demo'] === PROVENANCE ? fixtureValue : undefined);
-      if (value !== undefined) timeAttributes[attr] = observations[key] = value;
-    }
+    const oxygenAttribute = decisionSupportObservationAttribute('oxygen');
+    const oxygen = timeAttributes[oxygenAttribute] ?? (!saved && timeAttributes['x-open-triage-demo'] === PROVENANCE ? 'air' : undefined);
+    if (oxygen !== undefined) timeAttributes[oxygenAttribute] = observations.oxygen = oxygen;
+    const avpu = root.elements.find(element => element.id === AVPU_ELEMENT);
+    const generateAvpu = !avpu && !saved && timeAttributes['x-open-triage-demo'] === PROVENANCE;
+    const consciousness = generateAvpu ? 'A' : recordedWestConsciousness(avpu && (ordinary(avpu.values[0]) ?? null),
+      timeAttributes[decisionSupportObservationAttribute('consciousness')]);
+    if (consciousness) observations.consciousness = consciousness;
+    const confused = fields.confused && ordinary(values('confused')[0]);
+    if (saved && typeof confused === 'boolean') observations.confused = confused ? 'yes' : 'no';
     const localTime = decisionSupportMeasurementLocalTime(time.value, time.utcOffsetMinutes ?? 0);
     const findings = saved ? { criteria: values('criteria').map(ordinary), noWarningCriteria: ordinary(values('noWarningCriteria')[0]) === true }
       : { criteria: ['chest-pain.05'], noWarningCriteria: false };
@@ -93,6 +98,8 @@ export function finalizeSyntheticVitals(document, configuration, createId, fallb
       return { id: decisionSupportElementKey(fields[field]), values: [{ ...value, occurrenceId, attributes: attributes() }] };
     }
     if (!saved) {
+      if (generateAvpu) elements.push({ id: AVPU_ELEMENT, values: [{ kind: 'coded', code: AVPU_CODES.A,
+        occurrenceId: createId('west-avpu:' + root.instanceId), attributes: attributes() }] });
       elements.push({ id: 'eVitals.01', values: [{ ...time, attributes: timeAttributes }] });
       for (const [field, code] of [['newsScale', scale], ['categories', result.categoryCodes[0]], ['criteria', findings.criteria[0]]]) {
         elements.push(generated(field, { kind: 'coded', code, system: fields[field].codeSystem }));

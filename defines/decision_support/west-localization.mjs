@@ -30,7 +30,7 @@ function resolveLabels(value, template, language, field) {
 
 export function localizedWestDefinition(pinned, language) {
   // Draft 5 updated the pulse binding and draft 6 standardized Swedish casing.
-  if (pinned.key !== clinical.key || ![clinical.version, "1.0.0-draft.5", "1.0.0-draft.4"].includes(pinned.version)) return pinned;
+  if (pinned.key !== clinical.key || ![clinical.version, "1.0.0-draft.6", "1.0.0-draft.5", "1.0.0-draft.4"].includes(pinned.version)) return pinned;
   return resolveLabels(pinned, clinical, language);
 }
 
