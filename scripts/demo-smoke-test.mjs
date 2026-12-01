@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import fixture from "../packages/contracts/src/synthetic-demo-fixture.json" with { type: "json" };
 import productionSettings from "../packages/contracts/config/installation.production.json" with { type: "json" };
 
@@ -82,6 +83,22 @@ function verifyProtectedMediaPolicy(response) {
   }
 }
 
+function installationPolicy(settings = {}) {
+  const { signIn, regionalFormat, timeZone, ...policy } = settings;
+  if (regionalFormat !== undefined && regionalFormat !== null && !["en-US", "sv-SE"].includes(regionalFormat)) {
+    throw new Error("Public demo installation regional format is invalid");
+  }
+  if (timeZone !== undefined && timeZone !== null) {
+    try {
+      if (typeof timeZone !== "string" || !/^(?:UTC|[A-Za-z_]+(?:\/[A-Za-z_+-]+)+)$/.test(timeZone)) throw new Error();
+      new Intl.DateTimeFormat("en-US", { timeZone });
+    } catch { throw new Error("Public demo installation time zone is invalid"); }
+  }
+  // Branding and display conventions are installation choices. Authentication,
+  // retention, recovery and export policies still must match production defaults.
+  return policy;
+}
+
 async function retry(operation, { attempts, delayMilliseconds }) {
   let failure;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -143,9 +160,7 @@ export async function verifyPublicDemo(
   // the session cookie. The separate API origin is only a health surface.
   const installationResponse = await request(fetchImpl, "Installation configuration", new URL("/api/installation", frontend));
   const installation = await responseJson(installationResponse, "Installation configuration");
-  const { signIn: _configuredSignIn, ...installationPolicy } = installation?.settings ?? {};
-  const { signIn: _defaultSignIn, ...productionPolicy } = productionSettings;
-  if (JSON.stringify(installationPolicy) !== JSON.stringify(productionPolicy) ||
+  if (!isDeepStrictEqual(installationPolicy(installation?.settings), installationPolicy(productionSettings)) ||
       "profile" in installation || "demoLogin" in installation || "fixture" in installation) {
     throw new Error("Public demo installation configuration is inconsistent");
   }

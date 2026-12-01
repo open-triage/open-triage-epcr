@@ -35,7 +35,7 @@ test("verifies HTTPS routing, health, login, and an authenticated read", async (
     if (path === "/") return htmlResponse("<title>OpenTriage synthetic encounter</title>");
     if (path === "/api/health") return jsonResponse({ status: "ok", service: "open-triage-api" });
     if (path === "/api/installation") return jsonResponse({
-      settings: { ...productionSettings, signIn: {
+      settings: { ...productionSettings, timeZone: "America/Toronto", regionalFormat: "en-US", signIn: {
         brandText: "Configured EMS", helperText: "Use your agency-issued credentials.",
       } },
     });
@@ -68,6 +68,44 @@ test("verifies HTTPS routing, health, login, and an authenticated read", async (
   assert.equal(requests[4].init.headers.cookie, sessionCookie);
   assert.equal(output.length, 5);
   assert.doesNotMatch(output.join("\n"), /sensitive-session-token|PRIVATE-CALL-123/);
+});
+
+for (const [label, overrides, expected] of [
+  ["invalid time zone", { timeZone: "Mars/Olympus" }, /time zone is invalid/],
+  ["invalid regional format", { regionalFormat: "invented" }, /regional format is invalid/],
+  ["changed authentication", { authentication: { ...productionSettings.authentication, minimumPasswordLength: 8 } }, /configuration is inconsistent/],
+  ["changed retention", { clinicalRetention: { ...productionSettings.clinicalRetention, automaticDeletionEnabled: true } }, /configuration is inconsistent/],
+  ["unknown setting", { fixture: true }, /configuration is inconsistent/],
+]) test(`installation smoke validation rejects ${label} before login`, async () => {
+  let login = false;
+  await assert.rejects(verifyPublicDemo({
+    frontendUrl: "https://demo.opentriage.org", apiUrl: "https://api.demo.opentriage.org", readinessAttempts: 1,
+  }, { log() {}, fetchImpl: async (url) => {
+    const path = new URL(url).pathname;
+    if (path === "/") return htmlResponse("OpenTriage synthetic encounter");
+    if (path === "/api/health") return jsonResponse({ status: "ok", service: "open-triage-api" });
+    if (path === "/api/installation") return jsonResponse({ settings: { ...productionSettings, ...overrides } });
+    login = true;
+    throw new Error("Login must not be attempted");
+  } }), expected);
+  assert.equal(login, false);
+});
+
+test("installation smoke policy comparison accepts JSON property reordering", async () => {
+  const settings = Object.fromEntries(Object.entries(productionSettings).reverse().map(([key, value]) => [key,
+    value && typeof value === "object" ? Object.fromEntries(Object.entries(value).reverse()) : value]));
+  await verifyPublicDemo({ frontendUrl: "https://demo.opentriage.org", apiUrl: "https://api.demo.opentriage.org", readinessAttempts: 1 }, {
+    log() {}, fetchImpl: async (url) => {
+      const path = new URL(url).pathname;
+      if (path === "/") return htmlResponse("OpenTriage synthetic encounter");
+      if (path === "/api/health") return jsonResponse({ status: "ok", service: "open-triage-api" });
+      if (path === "/api/installation") return jsonResponse({ settings });
+      if (path === "/api/sessions") return jsonResponse({ csrfToken: "csrf" }, 200, {
+        "set-cookie": `${sessionCookie}; Path=/api; HttpOnly; Secure; SameSite=Strict`,
+      });
+      return jsonResponse({ assignedCalls: [], canceledAssignmentIds: [] });
+    },
+  });
 });
 
 test("requires HTTPS before sending credentials", async () => {
