@@ -485,13 +485,13 @@ export function protectedAudioPreviewBlob(reportId: string): Blob | null {
   return preview?.chunks.length ? base64Blob([...preview.chunks], preview.recorderContentType) : null;
 }
 
-export async function startProtectedAudioPreview(reportId: string,
-  preview: Omit<ProtectedAudioPreview, "chunks">): Promise<void> {
+export function startProtectedAudioPreview(reportId: string,
+  preview: Omit<ProtectedAudioPreview, "chunks">): void {
   const context = contexts.get(reportId);
   if (!context || !offlineEditingAvailable(protectedStorageStatus(reportId).mode)) return;
+  // An empty preview has no recoverable audio. The first chunk persists the
+  // capture metadata and its bytes together.
   context.payload = { ...context.payload, audioPreview: { ...preview, chunks: [] } };
-  queuePersist(reportId);
-  await context.writer.flush();
 }
 
 export async function stageProtectedAudioChunk(reportId: string, chunk: ProtectedAudioChunk,

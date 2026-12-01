@@ -474,6 +474,7 @@
   "noteUi.for.spoken.clinical.observations.only.this.is.not.a.diagnostic.sound.recorder.and.it.": "For spoken clinical observations only. This is not a diagnostic-sound recorder and it does not transcribe speech.",
   "noteUi.press.and.hold.to.record.for.up.to.5.00.recording.stops.if.this.page.is.hidden": "Press and hold to record for up to 5:00. Recording stops if this page is hidden.",
   "noteUi.recording.release.to.stop": "Recording — release to stop",
+  "noteUi.startingMicrophone": "Starting microphone…",
   "noteUi.hold.to.record": "Hold to record",
   "noteUi.recording.interrupted.review.it.then.explicitly.use.or.discard.it": "Recording interrupted. Review it, then choose Use recording or Cancel.",
   "noteUi.play.complete.audio.note": "Play complete audio note",

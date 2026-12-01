@@ -473,6 +473,7 @@
   "noteUi.for.spoken.clinical.observations.only.this.is.not.a.diagnostic.sound.recorder.and.it.": "Endast för muntliga kliniska observationer. Den spelar inte in diagnostiska ljud och transkriberar inte tal.",
   "noteUi.press.and.hold.to.record.for.up.to.5.00.recording.stops.if.this.page.is.hidden": "Håll intryckt för att spela in i högst 5:00. Inspelningen stoppas om sidan döljs.",
   "noteUi.recording.release.to.stop": "Spelar in – släpp för att stoppa",
+  "noteUi.startingMicrophone": "Startar mikrofonen…",
   "noteUi.hold.to.record": "Håll intryckt för att spela in",
   "noteUi.recording.interrupted.review.it.then.explicitly.use.or.discard.it": "Inspelningen avbröts. Granska den och välj sedan Använd inspelning eller Avbryt.",
   "noteUi.play.complete.audio.note": "Spela upp hela ljudanteckningen",

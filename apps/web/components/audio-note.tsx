@@ -147,6 +147,7 @@ export function AudioNoteDialog({ dialogRef, reportId, note, csrfToken, revision
   const [mode, setMode] = useState<"ready" | "recording" | "preview" | "viewer">(note ? "viewer" : "ready");
   const [capture, setCapture] = useState<Capture | null>(null);
   const [caption, setCaption] = useState(note?.caption ?? "");
+  const [starting, setStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -237,7 +238,7 @@ export function AudioNoteDialog({ dialogRef, reportId, note, csrfToken, revision
       setError(captureUnavailable ?? t("noteUi.audioUnsupported"));
       return;
     }
-    startingRef.current = true; stopActiveAudio();
+    startingRef.current = true; setStarting(true); stopActiveAudio();
     const attempt = ++generation.current; discarded.current = false; previewIdentity.current = null;
     protectedAtStart.current = protectedStorageActive(reportId);
     setError(null); setCapture(null); setElapsed(0); elapsedRef.current = 0; interruptedRef.current = false;
@@ -255,16 +256,11 @@ export function AudioNoteDialog({ dialogRef, reportId, note, csrfToken, revision
       startedAt.current = Date.now();
       const identity = { captureId: crypto.randomUUID(), capturedAt: new Date(startedAt.current).toISOString() };
       previewIdentity.current = identity;
-      if (protectedStorageActive(reportId)) await startProtectedAudioPreview(reportId, { ...identity,
+      if (protectedStorageActive(reportId)) startProtectedAudioPreview(reportId, { ...identity,
         recorderContentType: recorderSupport.recorderType, sourceContentType: recorderSupport.sourceContentType,
         capturedUtcOffsetMinutes: -new Date(startedAt.current).getTimezoneOffset(),
         durationMilliseconds: 0, caption, interrupted: true, complete: false,
       });
-      if (!holdingRef.current || !mounted.current || attempt !== generation.current || !applicationVisible()) {
-        nextStream.getTracks().forEach((track) => track.stop()); stream.current = null;
-        await removeProtectedAudioPreview(reportId, identity);
-        return;
-      }
       nextRecorder.addEventListener("dataavailable", (event) => {
         if (!event.data.size || discarded.current) return;
         chunks.current.push(event.data);
@@ -304,7 +300,7 @@ export function AudioNoteDialog({ dialogRef, reportId, note, csrfToken, revision
         source.connect(nextAnalyser); analyser.current = nextAnalyser;
       }
       captureStartedAt.current = performance.now();
-      setMode("recording"); nextRecorder.start(1000);
+      nextRecorder.start(1000); setMode("recording");
       const sample = () => {
         const nextElapsed = Math.min(REPORT_AUDIO_MAX_MILLISECONDS, performance.now() - captureStartedAt.current);
         elapsedRef.current = nextElapsed; setElapsed(nextElapsed);
@@ -321,7 +317,7 @@ export function AudioNoteDialog({ dialogRef, reportId, note, csrfToken, revision
       stream.current?.getTracks().forEach((track) => track.stop()); stream.current = null;
       if (previewIdentity.current) await removeProtectedAudioPreview(reportId, previewIdentity.current);
       if (mounted.current && !discarded.current) { setMode("ready"); setError(mediaCaptureErrorMessage("microphone", caught, language)); }
-    } finally { startingRef.current = false; }
+    } finally { startingRef.current = false; if (mounted.current) setStarting(false); }
   }
 
   function beginHold() {
@@ -456,7 +452,7 @@ export function AudioNoteDialog({ dialogRef, reportId, note, csrfToken, revision
           onPointerCancel={endHold} onLostPointerCapture={endHold}
           onKeyDown={(event) => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); beginHold(); } }}
           onKeyUp={(event) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); endHold(); } }}
-          onClick={(event) => event.preventDefault()}>{mode === "recording" ? t("noteUi.recording.release.to.stop") : t("noteUi.hold.to.record")}</button></div>}
+          onClick={(event) => event.preventDefault()}>{mode === "recording" ? t("noteUi.recording.release.to.stop") : starting ? t("noteUi.startingMicrophone") : t("noteUi.hold.to.record")}</button></div>}
       {mode === "preview" && capture && <div className="audio-preview"><p role={capture.interrupted ? "alert" : "status"}>{capture.interrupted ? t("noteUi.recording.interrupted.review.it.then.explicitly.use.or.discard.it") : t("noteUi.capturedDuration", { duration: formatAudioDuration(capture.durationMilliseconds) })}</p>
         <PreviewAudioButton source={capture.previewUrl} language={language} /></div>}
       {mode === "viewer" && note && <div className="audio-preview"><AuthorizedAudioButton reportId={reportId} noteId={note.id} language={language} label={t("noteUi.play.complete.audio.note")} />

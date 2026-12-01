@@ -76,6 +76,42 @@ test("native pause stops microphone tracks immediately and requires an explicit 
   await expect(page.getByRole("button", { name: "Use interrupted recording" })).toBeVisible();
 });
 
+test("a delayed microphone request shows startup until recording actually begins", async ({ page }) => {
+  await harness(page, { deferred: true, protectedAudio: true });
+  await hold(page);
+  await expect(page.getByRole("button", { name: "Starting microphone…" })).toBeVisible();
+  expect(await page.evaluate(() => (window as any).starts)).toBe(0);
+  await page.evaluate(() => (window as any).resolvePermission());
+  await expect(page.getByRole("button", { name: "Recording — release to stop" })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.keyboard.up("Space");
+  await expect(page.getByRole("button", { name: "Use recording", exact: true })).toBeVisible();
+});
+
+test("the first protected audio write contains captured bytes", async ({ page }) => {
+  await harness(page, { protectedAudio: true });
+  await expect(page.getByRole("button", { name: "Hold to record" })).toBeVisible();
+  const writes = await page.evaluate(async () => {
+    const api = (window as any).previewOperations;
+    const identity = { captureId: crypto.randomUUID(), capturedAt: new Date().toISOString() };
+    let count = 0;
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === "encrypted-reports") count++;
+      return put.apply(this, args);
+    };
+    try {
+      await api.start("synthetic", { ...identity, recorderContentType: "audio/webm", sourceContentType: "audio/webm",
+        capturedUtcOffsetMinutes: 0, durationMilliseconds: 0, caption: "", interrupted: true, complete: false });
+      const empty = count;
+      await api.chunk("synthetic", { sequence: 0, sourceBase64: "AQID" }, 1000, identity);
+      return { empty, captured: count };
+    } finally { IDBObjectStore.prototype.put = put; }
+  });
+  expect(writes.empty).toBe(0);
+  expect(writes.captured).toBeGreaterThan(0);
+});
+
 for (const interruption of ["cancel", "pause"] as const) test(`late microphone permission after ${interruption} cannot start or retain a hidden recorder`, async ({ page }) => {
   await harness(page, { deferred: true });
   await hold(page);
