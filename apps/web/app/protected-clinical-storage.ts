@@ -343,7 +343,7 @@ const DEFAULT_STORAGE_STATUS: ProtectedStorageStatus = {
 
 const BEST_EFFORT_STORAGE_STATUS: ProtectedStorageStatus = {
   mode: "best-effort",
-  explanation: "Offline work is encrypted in IndexedDB, but this browser may evict it under storage pressure because persistent storage was not granted.",
+  explanation: null,
 };
 
 function writableStorageStatus(context: Pick<RuntimeContext, "persistentStorage">): ProtectedStorageStatus {

@@ -506,7 +506,7 @@ public class ReportRecoveryJourneyTest {
         records(); assertEquals("0", evaluate("window.__retained.length"));
         click("Save & close");
         evaluate("Object.defineProperty(navigator,'locks',{configurable:true,value:window.__locks});Object.defineProperty(navigator.storage,'persisted',{configurable:true,value:async()=>false});Object.defineProperty(navigator.storage,'persist',{configurable:true,value:async()=>false})");
-        click("Reopen report"); waitFor("document.body.innerText.toLowerCase().includes('best-effort offline storage')");
+        click("Reopen report"); waitFor("document.querySelector('.encounter-header')");
         click("Stationary"); waitFor(FIELD);
         setInput(FIELD, "ANDROID-CONNECTED-SYNTHETIC");
         serverValue("ANDROID-CONNECTED-SYNTHETIC"); records();

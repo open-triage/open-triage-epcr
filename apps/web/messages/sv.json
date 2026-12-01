@@ -913,7 +913,6 @@
   "admin.resetSyntheticData": "Återställ syntetiska uppgifter",
   "admin.returnToForm": "Återgå till formulärutkast",
   "admin.clinicalDemo": "Klinisk demo",
-  "admin.bestEffortOffline": "Offline-lagring i mån av möjlighet",
   "admin.noEligibleActive": "Ingen behörig aktiv enhet är tilldelad.",
   "admin.unit": "Enhet",
   "admin.selectAUnit": "Välj en enhet",

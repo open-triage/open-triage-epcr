@@ -32,8 +32,8 @@ wrapping secrets, grants, wrapped keys, request bodies, or ciphertext samples.
 ## Recovery and lifecycle guarantees
 
 - Offline editing requires Web Crypto, IndexedDB, and Web Locks. When the browser
-  denies persistent storage, encrypted IndexedDB remains available in an explicit
-  best-effort mode with an eviction warning. Missing storage primitives keep the
+  denies persistent storage, encrypted IndexedDB remains available in
+  best-effort mode. Missing storage primitives keep the
   report online-only; a write failure while disconnected makes it read-only without
   evicting unsynchronized ciphertext.
 - A page restart reveals no retained-report label. After the server identifies a

@@ -58,7 +58,6 @@ export interface ReportWorkspace {
   readonly restored: boolean;
   readonly recoveryNotice: string | null;
   readonly recoveryNoticeHeading: string;
-  readonly bestEffortNoticeInDemoBanner: boolean;
   readonly syncStatus: DraftSyncStatus;
   readonly syncFailure: DraftSaveFailureCategory | null;
   readonly retryFailedSave: () => void;
@@ -541,15 +540,8 @@ export function useReportWorkspace({
   return {
     restored,
     recoveryNotice: recoveryNotice ?? protectedStatus.explanation,
-    recoveryNoticeHeading: recoveryNotice
-      ? "Saved data needs recovery"
-      : protectedStatus.mode === "best-effort"
-        ? "Best-effort offline storage"
-        : protectedStatus.mode === "online-only"
-          ? "Offline storage unavailable"
-          : "Saved data needs recovery",
-    bestEffortNoticeInDemoBanner: !recoveryNotice && protectedStatus.mode === "best-effort" && online &&
-      browserRequestConfiguration().mode === "server" && session.capabilities?.includes("clinical:demo") === true,
+    recoveryNoticeHeading: !recoveryNotice && protectedStatus.mode === "online-only"
+      ? "Offline storage unavailable" : "Saved data needs recovery",
     syncStatus,
     syncFailure,
     retryFailedSave,

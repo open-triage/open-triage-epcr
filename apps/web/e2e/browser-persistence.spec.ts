@@ -404,15 +404,17 @@ test("denied persistence falls back to encrypted best-effort IndexedDB", async (
   await installRoutes(page, false);
   await page.goto("/");
   await page.getByRole("button", { name: "Open call", exact: true }).click();
-  await expect(page.locator(".safety-notice")).toContainText("Best-effort offline storage");
   await expect.poll(async () => (await encryptedRecords(page)).length).toBe(1);
 
+  await expect(page.getByText("Best-effort offline storage", { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-feedback-source="protected-storage"]')).toHaveCount(0);
   await page.getByRole("button", { name: "Stationary", exact: true }).click();
   const before = Number((await encryptedRecords(page))[0]?.ciphertextRevision);
   await context.setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
   await page.getByRole("textbox", { name: "First Name", exact: true }).fill("BEST-EFFORT-OFFLINE");
   await page.getByRole("textbox", { name: "First Name", exact: true }).press("Tab");
+  await expect(page.locator('[data-feedback-source="protected-storage"]')).toHaveCount(0);
   await expect(page.locator(".sync-status")).toHaveText("Pending sync");
   await expect.poll(async () => Number((await encryptedRecords(page))[0]?.ciphertextRevision)).toBeGreaterThan(before);
 });

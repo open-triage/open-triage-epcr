@@ -4,7 +4,7 @@ import { DemoFhirValidation } from "./demo-fhir-validation";
 import { AdminText, useAdminText } from "../app/admin-localization";
 
 import type { ClinicianSession, SyntheticCallGenerationContext } from "@open-triage/contracts";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchSyntheticCallGenerationContext, generateSyntheticCall } from "../app/assigned-calls";
 import { sessionRequestToken } from "../app/clinician-session";
 import { canGenerateSyntheticCall, canUseClinicalDemoDraftActions, selectedClinicalDemoUnit } from "../app/clinical-demo";
@@ -13,9 +13,6 @@ import { deleteDraftReport } from "../app/draft-report";
 import { DEMO_CLEAR_EVENT, DEMO_POPULATE_EVENT } from "../app/demo-provenance";
 import { clearShellState } from "../app/local-persistence";
 import { removeOfflineReport } from "../app/offline-reports";
-import { protectedStorageStatus, subscribeProtectedStorageStatus } from "../app/protected-clinical-storage";
-
-const NO_PROTECTED_REPORT_STATUS = { mode: "online-only", explanation: null } as const;
 
 export function ClinicalDemoBanner({
   session,
@@ -40,13 +37,6 @@ export function ClinicalDemoBanner({
   const [deleting, setDeleting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const banner = useRef<HTMLElement>(null);
-  const protectedStatus = useSyncExternalStore(
-    useCallback((changed) => subscribeProtectedStorageStatus((reportId) => {
-      if (reportId === activeReport?.id) changed();
-    }), [activeReport?.id]),
-    useCallback(() => activeReport ? protectedStorageStatus(activeReport.id) : NO_PROTECTED_REPORT_STATUS, [activeReport]),
-    () => NO_PROTECTED_REPORT_STATUS,
-  );
 
   useEffect(() => {
     let current = true;
@@ -120,9 +110,6 @@ export function ClinicalDemoBanner({
 
   return <aside ref={banner} className="safety-notice clinical-demo-banner" role="note" aria-label={t("admin.clinicalDemoTools")}>
     <strong><AdminText messageKey="admin.clinicalDemo" /></strong>
-    {protectedStatus.mode === "best-effort" && <span className="demo-storage-note"
-      aria-label={`${t("admin.bestEffortOffline")}. ${protectedStatus.explanation ?? ""}`}
-      title={protectedStatus.explanation ?? undefined}><AdminText messageKey="admin.bestEffortOffline" /></span>}
     {canGenerate && context.eligibleUnits.length === 0 && <span><AdminText messageKey="admin.noEligibleActive" /></span>}
     {canGenerate && multipleUnits && <label className="clinical-demo-unit">
       <AdminText messageKey="admin.unit" />

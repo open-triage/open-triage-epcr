@@ -350,7 +350,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
     setReportNotes((current) => sameJsonValue(current, next) ? current : next);
   }, [report]);
   const {
-    restored, recoveryNotice, recoveryNoticeHeading, bestEffortNoticeInDemoBanner, syncStatus, syncFailure, retryFailedSave, revision: revisionRef, dispatchConflicts, dispatchCancellation,
+    restored, recoveryNotice, recoveryNoticeHeading, syncStatus, syncFailure, retryFailedSave, revision: revisionRef, dispatchConflicts, dispatchCancellation,
     conflictError, editingBlocked, mediaPolicy, flushSave, refreshReport, completeReport: completeWorkspaceReport, resolveConflict,
   } = useReportWorkspace({
     session, report, presentationMode, shell, dispatch,
@@ -492,8 +492,8 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
     queueMicrotask(() => setStationaryTimelineOpen(loadStationaryTimelineOpen(window.localStorage, session.user.id)));
   }, [session.user.id]);
   useEffect(() => {
-    onErrorStateChange(reviewErrors.length > 0 || Boolean((recoveryNotice && !bestEffortNoticeInDemoBanner) || signError || conflictError || populateError));
-  }, [bestEffortNoticeInDemoBanner, conflictError, onErrorStateChange, recoveryNotice, reviewErrors.length, signError, populateError]);
+    onErrorStateChange(reviewErrors.length > 0 || Boolean(recoveryNotice || signError || conflictError || populateError));
+  }, [conflictError, onErrorStateChange, recoveryNotice, reviewErrors.length, signError, populateError]);
   const validationClear = reviewErrors.length === 0 && reviewWarnings.length === 0;
   const eventValidationStatuses = useMemo(() => {
     const statuses = new Map<string, "warning" | "error">();
@@ -1064,7 +1064,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
       onBeforeInputCapture={blockProtectedEdit} onKeyDownCapture={blockProtectedEdit}>
       {westFrameColour && <div className="west-encounter-frame" data-west-colour={westFrameColour} aria-hidden="true" />}
       {closeError && <p className="safety-notice" role="alert" data-feedback-source="close">{t("mobile.protectedBeforeClose")}</p>}
-      {recoveryNotice && !bestEffortNoticeInDemoBanner && <aside className="safety-notice" role="status" data-feedback-source="protected-storage"><strong>{recoveryNoticeHeading}</strong><span>{recoveryNotice}</span></aside>}
+      {recoveryNotice && <aside className="safety-notice" role="status" data-feedback-source="protected-storage"><strong>{recoveryNoticeHeading}</strong><span>{recoveryNotice}</span></aside>}
       {cosBusy&&<aside className="safety-notice" role="status">{t(epsBusy?"epsSubmission.signingPending":"cosSigning.pending")}</aside>}
       {populateError && <aside className="safety-notice" role="alert" data-feedback-source="synthetic-population">{populateError}</aside>}
       {dispatchCancellation && <aside className="dispatch-canceled-notice" role="status">

@@ -915,7 +915,6 @@
   "admin.resetSyntheticData": "Reset synthetic data",
   "admin.returnToForm": "Return to form draft",
   "admin.clinicalDemo": "Clinical Demo",
-  "admin.bestEffortOffline": "Best-effort offline storage",
   "admin.noEligibleActive": "No eligible active unit is assigned.",
   "admin.unit": "Unit",
   "admin.selectAUnit": "Select a unit",
