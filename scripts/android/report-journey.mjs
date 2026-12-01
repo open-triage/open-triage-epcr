@@ -9,7 +9,7 @@ import pg from 'pg';
 import { seedReportFixture } from './report-fixture.mjs';
 import { startLiveInstrumentation } from './live-instrumentation.mjs';
 import { prepareReportJourneyTarget, validateReportTargetPreparation } from './report-target-preparation.mjs';
-import { cleanupAndroidJourney } from './journey-cleanup.mjs';
+import { cleanupAndroidJourney, reportAndroidJourneyFailure } from './journey-cleanup.mjs';
 
 /** Real radio loss and host process termination; no mocked requests or key/crypto substitutions. */
 export async function runReportRecoveryJourney({ root, fixture, adb, serial, run, api, applicationId = 'org.opentriage.development', afterProcessStop, upgrade = false, preparationProfile = 'current', upgradeReceipt = '', hooks = {}, targetPreparation = 'clear', audio = false, unsavedAudio = false, signReview = false }) {
@@ -181,6 +181,7 @@ export async function runReportRecoveryJourney({ root, fixture, adb, serial, run
     await finishReconnect?.();
   } catch (error) {
     primaryError = error;
+    await reportAndroidJourneyFailure(error, {root, secrets: [fixture.administratorPassword, fixture.clinicianPassword, report.secondClinicianPassword, issued.body.token]});
     try { await captureAndroidFailure({ root, adb, serial, applicationId, secrets: [fixture.administratorPassword, fixture.clinicianPassword, report.secondClinicianPassword, issued.body.token] }); } catch { console.error('Android recovery diagnostics unavailable'); }
     const diagnostics = await db.query(`select r.id,r.revision,envelope.ciphertext_revision,envelope.recovery_deadline,
       (select value_text from clinical.element_occurrence where report_id=r.id and element_id=$2 and tombstoned_at is null limit 1) first_name
