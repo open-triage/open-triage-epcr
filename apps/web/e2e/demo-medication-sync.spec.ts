@@ -25,13 +25,13 @@ test.beforeAll(async () => {
         const workspace=useReportWorkspace({session,report,shell,dispatch,validationErrorCount:0,presentationMode:'mobile',
           online:true,onSessionEnded:noop,onReportCompleted:noop,onNotesChange:noop});
         const event=encounterEvents(shell.encounter.document,bundledEncounterDefinition).find(e=>e.medication);
-        function edit(legacy){
+        function edit(legacy,code="7052",label="Morphine"){
           if(legacy){
             const next={...event,medication:{...event.medication,medicationCode:'7052',label:'Morphine'}};
             dispatch({type:'document-opened',document:saveCanonicalEvent(removeCanonicalEvent(shell.encounter.document,event.id),next,bundledEncounterDefinition)});
           } else {
             dispatch({type:'medication-opened',id:event.id});
-            dispatch({type:'medication-selected',code:'7052',codeType:'RxNorm',label:'Morphine'});
+            dispatch({type:'medication-selected',code,codeType:'RxNorm',label});
             dispatch({type:'medication-saved'});
           }
         }
@@ -39,6 +39,7 @@ test.beforeAll(async () => {
           <output aria-label="Medication">{event?.medication.medicationCode}</output>
           <button disabled={!workspace.restored||!event} onClick={()=>edit(false)}>Change medication</button>
           <button disabled={!workspace.restored||!event} onClick={()=>edit(true)}>Replay old edit</button>
+          <button disabled={!workspace.restored||!event} onClick={()=>edit(false,'1191','Aspirin')}>Correct medication</button>
           <button onClick={workspace.retryFailedSave}>Retry save</button></>;
       }
       createRoot(window.document.getElementById('root')).render(<App/>);` } });
@@ -90,3 +91,28 @@ for (const legacy of [false, true]) {
     await expect(page.getByLabel("Medication")).toHaveText("7052");
   });
 }
+
+test("a corrected edit can drain a validation-rejected draft queue", async ({ page }) => {
+  const values: string[] = [];
+  await page.route("**/__medication-script", route => route.fulfill({ contentType: "text/javascript", body: script }));
+  await page.route("**/__medication-harness", route => route.fulfill({ contentType: "text/html",
+    body: '<div id="root"></div><script src="/__medication-script"></script>' }));
+  await page.route("**/api/reports/*/active", async route => route.fulfill({ json: {
+    reportRevision: 2, dispatchRevision: 0, dispatchConflicts: [], dispatchCancellation: null,
+    document: await page.evaluate(() => (window as unknown as { medicationFixture: { document: unknown } }).medicationFixture.document),
+  } }));
+  await page.route("**/api/reports/*/draft-changes", route => {
+    const { occurrences } = route.request().postDataJSON();
+    const code = occurrences.find((field: { elementId: string }) => field.elementId === "eMedications.03")?.value.code;
+    values.push(code);
+    return code === "1191"
+      ? route.fulfill({ json: { status: "draft", revision: 3 } })
+      : route.fulfill({ status: 422, json: {} });
+  });
+  await page.goto("/__medication-harness");
+  await page.getByRole("button", { name: "Change medication" }).click();
+  await expect(page.getByLabel("Sync status")).toHaveText("Conflict");
+  await page.getByRole("button", { name: "Correct medication" }).click();
+  await expect(page.getByLabel("Sync status")).toHaveText("Saved");
+  expect(values).toEqual(["7052", "1191"]);
+});

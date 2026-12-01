@@ -122,6 +122,7 @@ export function useReportWorkspace({
   const activeSave = useRef<Promise<void> | null>(null);
   const recoverConflictingQueue = useRef(false);
   const conflictRecoveryAttempts = useRef(0);
+  const validationRejectedCommand = useRef<string | null>(null);
   const skipInitialQueue = useRef(false);
   const saveTimer = useRef<number | null>(null);
   const completed = useRef(false);
@@ -148,6 +149,7 @@ export function useReportWorkspace({
 
   useEffect(() => {
     completed.current = false;
+    validationRejectedCommand.current = null;
     recoverConflictingQueue.current = false;
     conflictRecoveryAttempts.current = 0;
     persistedDraft.current = report?.document
@@ -198,6 +200,13 @@ export function useReportWorkspace({
         return;
       }
       setSyncStatus("Saving");
+      if (validationRejectedCommand.current === queued.command.commandId &&
+          queuedDraftChanges(window.localStorage, report.id).length > 1) {
+        recoverConflictingQueue.current = true;
+        activeEtag.current = undefined;
+        setReconciliationRequest(request => request + 1);
+        return;
+      }
       markDraftChangeAttempted(window.localStorage, report.id, queued.command.commandId);
       let requestConflictRecovery = false;
       const attempt = (async () => {
@@ -237,8 +246,13 @@ export function useReportWorkspace({
           if (error instanceof DraftSaveRejectedError) {
             recordFeedbackInteraction(`draft-sync.${error.category}`);
           }
-          if (error instanceof DraftSaveRejectedError && error.category === "server-conflict" &&
-              conflictRecoveryAttempts.current < DRAFT_CONFLICT_RECOVERY_LIMIT) {
+          if (error instanceof DraftSaveRejectedError && error.category === "validation-rejected") {
+            validationRejectedCommand.current = queued.command.commandId;
+          }
+          // Later commands can include a correction queued offline or while saving.
+          if (error instanceof DraftSaveRejectedError &&
+              conflictRecoveryAttempts.current < DRAFT_CONFLICT_RECOVERY_LIMIT &&
+              (error.category === "server-conflict" || queuedDraftChanges(window.localStorage, report.id).length > 1)) {
             recoverConflictingQueue.current = true;
             conflictRecoveryAttempts.current += 1;
             activeEtag.current = undefined;
