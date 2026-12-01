@@ -760,7 +760,7 @@ button.timeline-event-button {
 .vital-dialog .vital-field-label { display: block; white-space: normal; overflow-wrap: anywhere; }
 .vital-dialog .vital-field-label > .stationary-element-tooltip { white-space: normal; }
 .vital-dialog label small { margin-left: 5px; color: #5d625b; font-weight: 600; }
-.vital-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.vital-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; align-items: end; }
 .vital-field { position: relative; }
 .vital-field-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .vital-field-points { flex: none; font-size: var(--text-body); font-weight: 650; color: var(--text-color); }
@@ -815,7 +815,6 @@ button.timeline-event-button {
 .dispatch-conflict-actions button { min-height: 44px; }
 .review-actions button:disabled { cursor: not-allowed; }
 .finish-help { margin: 9px 18px 0; color: var(--muted); font-size: var(--text-caption); text-align: right; }
-@media (max-width: 410px) { .vital-grid { grid-template-columns: 1fr; } }
 @media (max-width: 620px) {
   .stationary-inline-group { margin-left: 0; }
   .session-bar { grid-template-columns: auto auto minmax(0, 1fr) auto; }
@@ -1050,9 +1049,8 @@ button.timeline-event-button {
     overflow-y: auto;
   }
 }
-@media (min-width: 360px) and (max-width: 640px) {
-  .vital-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vital-field:nth-child(even) .stationary-element-tooltip { right: 0; left: auto; }
+@media (max-width: 640px) {
+  .vital-field:nth-child(even of .vital-field) .stationary-element-tooltip { right: 0; left: auto; }
 }
 
 /* Mobile presentation also runs in tablet and desktop-sized browser windows. */
@@ -1081,7 +1079,7 @@ button.timeline-event-button {
 .note-dialog-actions .dialog-cancel-button:last-child {
   grid-column: 1;
   }
-.mobile-shell .mobile-presentation .vital-field:nth-child(even) .stationary-element-tooltip { right: 0; left: auto; }
+.mobile-shell .mobile-presentation .vital-field:nth-child(even of .vital-field) .stationary-element-tooltip { right: 0; left: auto; }
 
 .session-language-selector { position: relative; }
 .session-bar .language-trigger { display: grid; place-items: center; width: 42px; padding: 4px; }
@@ -1577,10 +1575,6 @@ a.button-link { display: inline-flex; align-items: center; justify-content: cent
 .vital-west-documented > li + li { margin-top: 6px; }
 .vital-west-documented li li { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
 .vital-west-documented li li button { padding: 0; }
-@media (min-width: 641px) {
-  .vital-decision-support-scoring { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-.vital-decision-support-scoring .vital-field label { display: block; }
 .vital-decision-support-total {
   grid-column: 1 / -1;
   display: flex;

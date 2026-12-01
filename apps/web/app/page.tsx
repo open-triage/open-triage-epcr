@@ -1362,11 +1362,11 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
               definition={decisionSupport.definition} findings={westDraft.findings ?? EMPTY_DECISION_SUPPORT_FINDINGS}
               localTime={shell.vitalDraft.recordedLocalTime ?? shell.vitalDraft.time} language={language}
               onChange={(findings) => dispatch({ type: "vitals-findings-changed", findings })} />}
-            {decisionSupport && <VitalDecisionSupportScale definition={decisionSupport.definition} assessment={newsPreview} suggestions={suggestions} language={language}
-              showPendingScore
-              onScale={(value) => dispatch({ type: "vitals-scale-changed", value })}
-              onObservation={(key, value) => dispatch({ type: "vitals-observation-changed", key, value })} />}
             <div className="vital-grid">
+              {decisionSupport && <VitalDecisionSupportScale definition={decisionSupport.definition} assessment={newsPreview} suggestions={suggestions} language={language}
+                showPendingScore
+                onScale={(value) => dispatch({ type: "vitals-scale-changed", value })}
+                onObservation={(key, value) => dispatch({ type: "vitals-observation-changed", key, value })} />}
               {decisionSupport && additionalVitalInputs(decisionSupport, bundledEncounterDefinition).map((input) =>
                 <VitalEditorField key={input.element} id={`vital-${input.element}`}
                   label={catalogText(input.element, "label") ?? t(`mobile.westObservation.${input.key}`)} unit={input.unit}

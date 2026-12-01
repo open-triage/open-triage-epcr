@@ -27,7 +27,7 @@ export function VitalDecisionSupportScale({ definition, assessment, language, su
     return input && suggestions["element" in input ? input.element : key];
   });
   const scoreLabel = resolveMessage(language, provisionalScore ? "mobile.provisionalScore" : "mobile.westScoreTotal", { scale: scale.scoreName });
-  return <div className="vital-decision-support-controls vital-decision-support-scoring">
+  return <>
     {(score != null || showPendingScore) && <div className="vital-decision-support-total">
       <span id={`${id}-score-label`}>{scoreLabel}</span>
       <output aria-labelledby={`${id}-score-label`}>
@@ -48,7 +48,7 @@ export function VitalDecisionSupportScale({ definition, assessment, language, su
     {decisionSupportExplicitInputs(definition, scaleKey).map(({ key, values }) =>
       <VitalDecisionSupportObservation key={key} input={key} suggestion={suggestions[key]} values={values} value={assessment.observations?.[key] ?? ""}
         language={language} points={showPendingScore ? physiology?.points[key] ?? null : undefined} onObservation={onObservation} />)}
-  </div>;
+  </>;
 }
 
 function VitalDecisionSupportObservation({ input, suggestion, values, value, language, points, onObservation }: {

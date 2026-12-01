@@ -793,14 +793,26 @@ test("Mobile WEST scores the selected NEWS scale and syncs only a complete integ
   await temperature.fill("37,9");
   await dialog.getByRole("combobox", { name: "Oxygen", exact: true }).selectOption("air");
   const avpu = dialog.getByRole("combobox", { name: "Level of responsiveness", exact: true });
-  const responsivenessBox = await avpu.boundingBox();
-  expect(responsivenessBox!.x).toBeCloseTo(scaleBox!.x);
-  expect(responsivenessBox!.width).toBeCloseTo(scaleBox!.width);
-  await page.setViewportSize({ width: 900, height: 800 });
-  const wideBoxes = await Promise.all([scale, oxygenPicker, avpu].map(control => control.boundingBox()));
-  for (const box of wideBoxes.slice(1)) {
-    expect(box!.y).toBeCloseTo(wideBoxes[0]!.y);
-    expect(Math.abs(box!.width - wideBoxes[0]!.width)).toBeLessThan(1);
+  for (const width of [320, 360, 390, 412, 640, 641, 900, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const inputs = dialog.locator(".vital-grid .vital-inputs");
+    const rows = await inputs.evaluateAll(elements => elements.map(element => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    }));
+    expect(rows.length).toBeGreaterThan(3);
+    for (const [index, field] of rows.entries()) {
+      if (index % 2 === 1) {
+        const left = rows[index - 1]!;
+        expect(field.x).toBeGreaterThan(left.x + left.width);
+        expect(field.y).toBeCloseTo(left.y);
+        expect(Math.abs(field.width - left.width)).toBeLessThan(1);
+      } else if (index > 0) {
+        const above = rows[index - 2]!;
+        expect(field.x).toBeCloseTo(above.x);
+        expect(field.y).toBeGreaterThan(above.y + above.height);
+      }
+    }
   }
   await page.setViewportSize({ width: 320, height: 740 });
   expect(await avpu.locator("option").evaluateAll(options => options.map(option => option.getAttribute("value"))))
