@@ -6,6 +6,43 @@
   },
   "releases": [
     {
+      "tag": "android-v12-0.1.1-rc2",
+      "descriptor": {
+        "schemaVersion": 1,
+        "applicationId": "org.opentriage.android",
+        "versionCode": 12,
+        "versionName": "0.1.1-rc2",
+        "certificateSha256": "2103f9a5fd4b17b113666165b86d52fad495d4e07b1507b18ee66a487a552a3a",
+        "apkSha256": "5ce6f5a487184de898db5f0183dc59205e7dc35a8afa8e96c69ceec4c05ecaa7",
+        "apkBytes": 8601408,
+        "uiSha256": "a3509d353ecb88f640d041a46d7466278aeca3700655ff8fd5526cfae549644b",
+        "sourceCommit": "4c5d4ffcdce4707ac6eb73bc688ff70953773f79",
+        "compatibility": {
+          "pairingArtifact": 1,
+          "protectedReportSchema": 1,
+          "recoveryEnvelope": 1,
+          "api": {
+            "minimum": 1,
+            "maximum": 1
+          },
+          "requiredCapabilities": [
+            "native-enrollment-attempt-v1",
+            "native-enrollment-outcome-v1",
+            "native-oidc-return-v1",
+            "audio-webm-live-v1",
+            "android-upgrade-policy-v1",
+            "native-agency-handoff-v1",
+            "android-upgrade-gate-v1",
+            "personal-session-continuation-v1"
+          ]
+        },
+        "minAndroidApi": 33,
+        "targetAndroidApi": 36,
+        "artifact": "opentriage-0.1.1-rc2.apk"
+      },
+      "downloadUrl": "https://github.com/open-triage/open-triage-epcr/releases/download/android-v12-0.1.1-rc2/opentriage-0.1.1-rc2.apk"
+    },
+    {
       "tag": "android-v9-0.1.0-rc.9",
       "descriptor": {
         "schemaVersion": 1,
