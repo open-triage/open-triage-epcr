@@ -12,7 +12,9 @@ import java.util.Set;import java.util.concurrent.atomic.AtomicInteger;
 public class StaticRoutes {
  static void check(boolean value){if(!value)throw new AssertionError("Static document crossed its packaged route boundary");}
  public static void main(String[]args){
-  for(String path:new String[]{"/","/sw.js","/manifest.webmanifest","/_next/static/chunks/app.js","/review-call/?report=synthetic"})check(NativeUiRequest.path("https://localhost"+path,"GET").equals(path));
+  for(String path:new String[]{"/","/sw.js","/manifest.webmanifest","/favicon.ico","/favicon.svg","/apple-touch-icon.png","/icons/icon-192.png","/icons/icon-512.png","/icons/icon-maskable-512.png","/_next/static/chunks/app.js","/review-call/?report=synthetic"})check(NativeUiRequest.path("https://localhost"+path,"GET").equals(path));
+  for(String path:new String[]{"/icons/unapproved.png","/api/patients/photo.png","/private.svg"})check(NativeUiRequest.path("https://localhost"+path,"GET")==null);
+  for(String path:new String[]{"/favicon.ico","/favicon.svg","/apple-touch-icon.png","/icons/icon-192.png"}){check(NativeUiRequest.accepts(path,"image/png"));check(!NativeUiRequest.accepts(path,"text/html"));check(NativeUiRequest.path("https://localhost"+path,"POST")==null);}
   for(String path:new String[]{"/_next/static/chunks/node_modules_%40swc_helpers_cjs_runtime.js","/_next/static/chunks/@scope/module.js","/_next/static/chunks/vendors~runtime.js"})check(NativeUiRequest.path("https://localhost"+path,"GET").equals(path));
   for(String url:new String[]{"http://localhost/sw.js","https://foreign.test/sw.js","https://localhost/api/reports","https://localhost/demo-open-assignment.json","https://localhost/_next/static/../secret.js","https://localhost/_next/static/%2e%2e/secret.js","https://user@localhost/sw.js","https://localhost:443/sw.js","https://localhost/_next/static/@scope/%2e%2e/secret.js","https://localhost/_next/static/x%0a.js","https://localhost/_next/static/x%5csecret.js"})check(NativeUiRequest.path(url,"GET")==null);
   check(NativeUiRequest.path("https://localhost/enroll?language=sv","GET").equals("/enroll/?language=sv"));

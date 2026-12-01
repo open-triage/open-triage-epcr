@@ -13,12 +13,18 @@ export async function verifyWebShell(origin) {
     if (url.origin !== root.origin) continue;
     const expected = url.pathname.endsWith(".webmanifest") ? ["application/manifest+json", "application/json"]
       : url.pathname.endsWith(".js") ? ["application/javascript", "text/javascript"]
-      : url.pathname.endsWith(".css") ? ["text/css"] : null;
+      : url.pathname.endsWith(".css") ? ["text/css"]
+      : url.pathname.endsWith(".ico") ? ["image/x-icon", "image/vnd.microsoft.icon"]
+      : url.pathname.endsWith(".svg") ? ["image/svg+xml"]
+      : url.pathname.endsWith(".png") ? ["image/png"] : null;
     if (!expected) continue;
     const resource = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
     const type = resource.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
     if (!resource.ok || !expected.includes(type)) throw new Error(`Invalid public UI resource ${url.pathname}: HTTP ${resource.status}, ${type}`);
-    if (url.pathname.endsWith(".webmanifest")) await resource.json();
+    if (url.pathname.endsWith(".webmanifest")) {
+      const manifest = await resource.json();
+      for (const icon of manifest.icons ?? []) assets.add(new URL(icon.src, url).toString());
+    }
     else await resource.arrayBuffer();
   }
 }

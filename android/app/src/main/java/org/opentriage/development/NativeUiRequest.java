@@ -5,6 +5,9 @@ import java.util.Set;
 
 /** Only public application-shell requests may use the paired web UI transport. */
 final class NativeUiRequest {
+    private static final Set<String> PUBLIC_ASSETS = Set.of(
+        "/sw.js", "/manifest.webmanifest", "/favicon.ico", "/favicon.svg", "/apple-touch-icon.png",
+        "/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png");
     static String path(String url, String method) {
         if (!"GET".equals(method) || url == null || url.length() > 8192) return null;
         final URI uri;
@@ -14,7 +17,7 @@ final class NativeUiRequest {
         if (path == null || !path.matches("/[A-Za-z0-9_@~./()\\[\\]-]*") || path.contains("..") || path.contains("//") || path.contains("/./")) return null;
         boolean document = Set.of("/", "/index.html", "/enroll/", "/enroll", "/review-call/", "/review-call", "/admin-preview/", "/admin-preview").contains(path);
         boolean asset = path.startsWith("/_next/static/") && path.matches(".*\\.(?:js|css|woff2?|ttf|png|jpe?g|webp|svg|ico)$");
-        if (!document && !asset && !Set.of("/sw.js", "/manifest.webmanifest", "/favicon.ico").contains(path)) return null;
+        if (!document && !asset && !PUBLIC_ASSETS.contains(path)) return null;
         String serverPath = uri.getRawPath();
         if (document && !serverPath.endsWith("/") && !serverPath.endsWith(".html")) serverPath += "/";
         return serverPath + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
