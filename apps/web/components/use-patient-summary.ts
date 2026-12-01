@@ -104,7 +104,9 @@ export function usePatientSummary(rawScope: ProtectedEpsScope, ready: boolean, f
         const prior = latest.current;
         if (prior.key === key && prior.result?.context?.binding === context.binding && prior.status === 'available') return;
         if (protectedEps(scope)?.context?.binding !== context.binding) discardProtectedEps(reportId);
-        setState({ key, status: 'checking' }); setOpenKey(null);
+        // A background retry can keep its existing failure control until there is a new result.
+        if (prior.key !== key || prior.status !== 'failed') setState({ key, status: 'checking' });
+        setOpenKey(null);
         const result = await read<EpsLookup>(`?binding=${encodeURIComponent(context.binding)}`);
         if (!valid()) return;
         if (result.context?.binding !== context.binding) throw new EpsDenied();

@@ -233,6 +233,34 @@ test('EPS controls and warnings appear only after activation and disappear on de
  await expect(page.locator('.eps-control')).toHaveCount(0);
 });
 
+test('an automatic EPS retry keeps the header stable until the summary becomes available', async ({ page }) => {
+  await page.clock.install();
+  await page.route('**/__eps-header', route => route.fulfill({ contentType: 'text/html',
+    body: `<html lang="en"><div id="root"></div><script>${script}</script></html>` }));
+  let lookups = 0;
+  let finishLookup!: () => void;
+  const pending = new Promise<void>(resolve => { finishLookup = resolve; });
+  await page.route('**/api/reports/report/eps**', async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/context')) return route.fulfill({ json: binding });
+    if (url.pathname.endsWith('/imports/history')) return route.fulfill({ json: { items: [], inconsistent: false } });
+    if (++lookups === 1) return route.fulfill({ status: 503 });
+    await pending;
+    return route.fulfill({ json: { context: binding, status: 'available', summary: source } });
+  });
+  await page.goto('/__eps-header');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+  await retry.focus();
+  await page.clock.fastForward(16000);
+  await expect.poll(() => lookups).toBe(2);
+  try {
+    await expect(retry).toBeFocused();
+  } finally { finishLookup(); }
+  await expect(page.getByRole('button', { name: 'Patient summary (EPS)' })).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+});
+
 test('unchanged protected recovery restores pending ciphertext without a new receipt or deadline', async ({ page, context }) => {
   let recoveryHandle = '', reportKeyBase64 = '', receipts = 0;
   const deadline = '2099-01-01T00:00:00.000Z';
