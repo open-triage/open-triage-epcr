@@ -191,7 +191,7 @@ final class TrustedConnection {
         HttpsURLConnection connection = (HttpsURLConnection) URI.create(origin + path).toURL().openConnection();
         connection.setSSLSocketFactory(socketFactory); connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(5000); connection.setReadTimeout(10000); connection.setUseCaches(false);
-        connection.setRequestProperty("Accept-Encoding", "identity");
+        connection.setRequestProperty("Accept-Encoding", "gzip");
         connection.setRequestProperty("Cache-Control", "no-cache");
         try {
             int status = connection.getResponseCode(); checkTrustValidity();

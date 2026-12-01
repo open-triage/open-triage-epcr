@@ -123,8 +123,9 @@ public class TrustedConnectionTest {
                 try (var socket = server.accept()) {
                     socket.setSoTimeout(3000);
                     BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
-                    String path = reader.readLine().split(" ")[1], originHeader = "null", cookieHeader = "null", jobHeader = "null", conditionalHeader = "null", versionHeader = "null", line;
+                    String path = reader.readLine().split(" ")[1], originHeader = "null", cookieHeader = "null", jobHeader = "null", conditionalHeader = "null", versionHeader = "null", encodingHeader = "null", line;
                     while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                        if (line.toLowerCase().startsWith("accept-encoding: ")) encodingHeader = line.substring(16).trim();
                         if (line.toLowerCase().startsWith("origin: ")) originHeader = line.substring(8);
                         if (line.toLowerCase().startsWith("cookie: ")) cookieHeader = line.substring(8);
                         if (line.toLowerCase().startsWith("x-job-confirmation: ")) jobHeader = line.substring(20);
@@ -156,6 +157,7 @@ public class TrustedConnectionTest {
                     if (path.equals("/_next/static/redirect.js")) { status = "302 Found"; extra = "Location: https://attacker.test/sw.js\r\nContent-Type: text/javascript\r\n"; }
                     byte[] body = (path.endsWith("native-version") ? versionHeader : path.endsWith("confirmed-job") ? jobHeader : originHeader + "|" + cookieHeader).getBytes(StandardCharsets.UTF_8);
                     if (path.equals("/sw.js?gzip")) {
+                        body = (encodingHeader + "|" + new String(body, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
                         var compressed = new java.io.ByteArrayOutputStream();
                         try (var gzip = new java.util.zip.GZIPOutputStream(compressed)) { gzip.write(body); }
                         body = compressed.toByteArray(); extra += "Content-Encoding: gzip\r\n";
@@ -203,7 +205,7 @@ public class TrustedConnectionTest {
             assertTrue(first.saved().toString().contains("installation-secret"));
             var beforeUi = first.saved().toString();
             assertEquals("Public UI requests carry neither Origin nor credentials", "null|null", first.publicUi("/sw.js").body());
-            assertEquals("null|null", first.publicUi("/sw.js?gzip").body());
+            assertEquals("gzip|null|null", first.publicUi("/sw.js?gzip").body());
             assertEquals("UI Set-Cookie cannot mutate the native login", beforeUi, first.saved().toString());
             assertThrows(Exception.class, () -> first.publicUi("/api/current"));
             assertThrows(Exception.class, () -> first.publicUi("/_next/static/redirect.js"));
