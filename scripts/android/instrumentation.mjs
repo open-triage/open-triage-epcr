@@ -7,10 +7,24 @@ const execute=promisify(execFile);
 /** Derive whole-class acceptance from its actual JUnit methods, not a copied count. */
 export function instrumentationSuiteTests(classes, readSource = name => readFileSync(new URL(`../../android/app/src/androidTest/java/${name.replaceAll('.', '/')}.java`, import.meta.url), 'utf8')) {
   assert(Array.isArray(classes) && classes.length && new Set(classes).size === classes.length, 'Select distinct instrumentation classes');
-  return classes.flatMap(name => {
+  const methodsFor = (name, ancestors = new Set()) => {
     assert.match(name, /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+$/, 'Select a whole instrumentation class');
+    assert(!ancestors.has(name), `Cyclic instrumentation inheritance: ${name}`);
+    const hierarchy = new Set([...ancestors, name]);
     const source = readSource(name).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, ' ');
-    const methods = [...source.matchAll(/@(?:org\.junit\.)?Test(?:\s*\([^)]*\))?\s+public\s+void\s+([A-Za-z_$][\w$]*)\s*\(/g)].map(match => `${name}#${match[1]}`);
+    const simpleName = name.slice(name.lastIndexOf('.') + 1);
+    const parent = new RegExp(`\\bclass\\s+${simpleName}\\s+extends\\s+([\\w.$]+)`).exec(source)?.[1];
+    let methods = new Set();
+    if (parent && !['Object', 'java.lang.Object'].includes(parent)) {
+      const imported = new RegExp(`\\bimport\\s+([\\w.$]+\\.${parent})\\s*;`).exec(source)?.[1];
+      const qualified = parent.includes('.') ? parent : imported ?? name.slice(0, name.lastIndexOf('.') + 1) + parent;
+      methods = methodsFor(qualified, hierarchy);
+    }
+    for (const match of source.matchAll(/@(?:org\.junit\.)?Test(?:\s*\([^)]*\))?\s+public\s+void\s+([A-Za-z_$][\w$]*)\s*\(/g)) methods.add(match[1]);
+    return methods;
+  };
+  return classes.flatMap(name => {
+    const methods = [...methodsFor(name)].map(method => `${name}#${method}`);
     assert(methods.length, `No JUnit methods found in ${name}`);
     return methods;
   });

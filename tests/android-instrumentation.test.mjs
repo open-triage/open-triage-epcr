@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
-import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import {mkdtemp, writeFile, rm, readdir, readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
@@ -30,6 +30,36 @@ test('the legacy vault suite accepts all three real cases and rejects the former
   assert(methods.some(name => name.endsWith('#unchangedRequestsReuseCommittedStateAndPublicUiTrust')));
   assert.doesNotThrow(() => assertInstrumentationSuite(`OK (${methods.length} tests)\nINSTRUMENTATION_CODE: -1\n`, classes));
   assert.throws(() => assertInstrumentationSuite('OK (2 tests)\nINSTRUMENTATION_CODE: -1\n', classes));
+});
+
+test('JUnit cases are inherited through local and imported parents without counting an annotated override twice', () => {
+  const sources = {
+    'fixture.BaseTest': 'class BaseTest { @Test public void inherited() {} @Test public void overridden() {} }',
+    'fixture.MiddleTest': 'class MiddleTest extends BaseTest { @Override @Test public void overridden() {} @Test public void middle() {} }',
+    'other.ChildTest': 'import fixture.MiddleTest; class ChildTest extends MiddleTest { @Test public void child() {} }',
+    'other.QualifiedTest': 'class QualifiedTest extends other.ChildTest {}',
+  };
+  assert.deepEqual(instrumentationSuiteTests(['other.QualifiedTest'], name => sources[name]),
+    ['inherited', 'overridden', 'middle', 'child'].map(name => `other.QualifiedTest#${name}`));
+  assert.throws(() => instrumentationSuiteTests(['fixture.BaseTest'], () => 'class BaseTest extends BaseTest {}'), /Cyclic/);
+});
+
+test('the real QR pairing class inherits and runs the import pairing test', () => {
+  const parent = instrumentationSuiteTests(['org.opentriage.development.PairingJourneyTest']);
+  const child = instrumentationSuiteTests(['org.opentriage.development.ScanPairingJourneyTest']);
+  assert.deepEqual(child, parent.map(name => name.replace('PairingJourneyTest#', 'ScanPairingJourneyTest#')));
+  assertInstrumentationSuite(`OK (${child.length} test)\nINSTRUMENTATION_CODE: -1\n`, ['org.opentriage.development.ScanPairingJourneyTest']);
+});
+
+test('every instrumentation class referenced by a journey has a resolvable suite before emulator setup', async () => {
+  const root = new URL('../scripts/', import.meta.url), classes = new Set();
+  for (const file of (await readdir(root, { recursive: true })).filter(name => name.endsWith('.mjs'))) {
+    const source = await readFile(new URL(file, root), 'utf8');
+    for (const match of source.matchAll(/\b(org\.opentriage\.development\.[A-Z]\w*Test)\b/g)) classes.add(match[1]);
+    for (const match of source.matchAll(/['"]([A-Z]\w*JourneyTest)['"]/g)) classes.add(`org.opentriage.development.${match[1]}`);
+  }
+  assert(classes.has('org.opentriage.development.ScanPairingJourneyTest'));
+  for (const name of classes) assert(instrumentationSuiteTests([name]).length > 0, name);
 });
 
 test('an instrumented child can authenticate against a fixture hosted by its parent process',async()=>{
