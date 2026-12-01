@@ -1,5 +1,6 @@
 import { expect, test as base, type Page } from "@playwright/test";
 import fixture from "../../../packages/contracts/src/synthetic-demo-fixture.json";
+import { observeJsonResponse } from "../../api/tests/fixtures/response-observer.mjs";
 
 function apiResponse(page: Page, path: string, method: string) {
   return page.waitForResponse(response => response.url() === new URL(path, page.url()).href &&
@@ -62,13 +63,17 @@ test("a clinician can save, close and reopen a new synthetic patient", async ({ 
     await page.getByRole("button", { name: "Save & close", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Open reports" })).toBeVisible();
     // Reload the workspace and select the exact report from the live directory.
-    const listed = apiResponse(page, "/api/reports/open", "GET");
-    await page.reload();
-    const list = await listed;
-    expect(list.ok()).toBe(true);
-    const report = (await list.json()).openCalls.find((item: {reportId: string}) => item.reportId === id);
+    const origin = new URL(page.url()).origin;
+    const listed = await observeJsonResponse(page, {
+      label: "Reloaded public demo report directory",
+      matchesRequest: request => request.method() === "GET" && request.url() === `${origin}/api/reports/open`,
+      action: async () => { await page.reload(); },
+      scope: () => () => true,
+      verify: body => { expect(Array.isArray((body as { openCalls?: unknown }).openCalls)).toBe(true); }
+    });
+    const report = (listed.body as { openCalls: Array<{ reportId: string; callNumber: string }> }).openCalls.find(item => item.reportId === id);
     expect(report).toBeDefined();
-    const card = page.getByRole("listitem").filter({ has: page.getByText(report.callNumber, { exact: true }) });
+    const card = page.getByRole("listitem").filter({ has: page.getByText(report!.callNumber, { exact: true }) });
     await card.getByRole("button", { name: "Reopen report" }).click();
     await expect(name).toHaveValue(marker);
     await expect(page.getByRole("button", { name: "Validate FHIR", exact: true })).toHaveCount(0);

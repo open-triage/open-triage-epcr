@@ -38,3 +38,42 @@ test('a real aborted streamed body cannot hide the required completed current JS
   await page.waitForFunction(()=>(window as Window & {fixtureWasAborted?:boolean}).fixtureWasAborted&&document.getElementById('result')?.textContent==='no-match');
  }finally{held?.destroy();server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });
+
+test('a directory reload ignores the discarded previous document body and reads the new document response', async ({ page }) => {
+  let documentsServed = 0, held: ServerResponse | undefined;
+  const server = createServer((request, response) => {
+    response.setHeader('Cache-Control', 'no-store');
+    if (request.url === '/api/reports/open') {
+      response.setHeader('Content-Type', 'application/json');
+      if (documentsServed === 1) { held = response; response.writeHead(200); response.flushHeaders(); response.write('{"openCalls":'); return; }
+      response.end(JSON.stringify({ openCalls: [{ reportId: 'current-report', callNumber: 'CURRENT' }] })); return;
+    }
+    if (request.url === '/') documentsServed++;
+    response.setHeader('Content-Type', 'text/html');
+    response.end(`<html><body><output id="result"></output>${documentsServed > 1 ? `<script>fetch('/api/reports/open').then(response=>response.json()).then(body=>document.getElementById('result').textContent=body.openCalls[0].callNumber)</script>` : ''}</body></html>`);
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  try {
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    await page.goto(origin);
+    const observed = await observeJsonResponse(page, {
+      label: 'directory after navigation',
+      matchesRequest: request => request.method() === 'GET' && request.url() === `${origin}/api/reports/open`,
+      scope: () => () => true,
+      verify: body => assert.deepEqual(body, { openCalls: [{ reportId: 'current-report', callNumber: 'CURRENT' }] }),
+      action: async () => {
+        const headers = page.waitForResponse(response => response.url() === `${origin}/api/reports/open`);
+        await page.evaluate(() => { void fetch('/api/reports/open').then(response => response.json()).catch(() => undefined); });
+        await headers;
+        await page.reload();
+      },
+      timeout: 10_000,
+    });
+    assert.equal(observed.diagnostics.completed, 1);
+    assert(observed.diagnostics.navigated + observed.diagnostics.cancelled > 0);
+    await page.waitForFunction(() => document.getElementById('result')?.textContent === 'CURRENT');
+  } finally {
+    held?.destroy(); server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
