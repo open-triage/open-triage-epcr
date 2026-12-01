@@ -155,6 +155,16 @@ jobs:
             ${{ runner.temp }}/candidate/SHA256SUMS
             ${{ runner.temp }}/candidate/upgrade-evidence.json
             ${{ runner.temp }}/candidate/preflight-evidence.json
+      - name: Preserve redacted upgrade failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: android-release-failure-evidence
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            android/app/build/reports/android-live-instrumentation/
+            android/app/build/reports/android-failure/
       - name: Remove runner signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/android-production.p12"

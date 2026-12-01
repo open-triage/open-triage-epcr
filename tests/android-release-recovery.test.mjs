@@ -7,6 +7,18 @@ import { spawnSync } from 'node:child_process';
 import yaml from 'js-yaml';
 
 const workflow = yaml.load(await readFile(resolve('.github/workflows/android-release-recovery.yml'), 'utf8'));
+test('failed signed upgrades retain only redacted device and live-checkpoint evidence', () => {
+  const steps = workflow.jobs.stage.steps;
+  const evidence = steps.find(step => step.name === 'Preserve redacted upgrade failure evidence');
+  assert.equal(evidence.if, 'failure()');
+  assert(evidence.uses.startsWith('actions/upload-artifact@'));
+  assert.deepEqual(evidence.with.path.trim().split('\n'), [
+    'android/app/build/reports/android-live-instrumentation/',
+    'android/app/build/reports/android-failure/',
+  ]);
+  assert.equal(steps.find(step => step.name === 'Remove runner signing material').if, 'always()');
+  assert(steps.indexOf(evidence) < steps.findIndex(step => step.name === 'Remove runner signing material'));
+});
 test('release recovery accepts only the exact tagged source with a successful original release preflight', async () => {
   const directory=await mkdtemp(join(tmpdir(),'android-release-recovery-'));
   try {
