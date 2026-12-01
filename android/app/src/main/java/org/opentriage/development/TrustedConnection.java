@@ -331,6 +331,7 @@ final class TrustedConnection {
         this.installationRequired = source.installationRequired;
         this.caCertificates.addAll(source.caCertificates);
     }
+    TrustedConnection publicUiOnly() { return new TrustedConnection(this); }
     TrustedConnection installationOnly() {
         return installationOnly(clock.getAsLong());
     }

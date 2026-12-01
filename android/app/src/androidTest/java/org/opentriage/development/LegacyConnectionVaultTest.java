@@ -19,6 +19,36 @@ public class LegacyConnectionVaultTest {
         return new JSONObject().put("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP))
             .put("body",Base64.encodeToString(cipher.doFinal(plain.toString().getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP)).toString();
     }
+    @Test public void unchangedRequestsReuseCommittedStateAndPublicUiTrust() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        var preferences = context.getSharedPreferences("connection-v1", Context.MODE_PRIVATE);
+        var vault = new ConnectionVault(context);
+        var reader = new ConnectionVault(context);
+        var connection = new TrustedConnection("https://original.example", "");
+        preferences.edit().clear().commit();
+        try {
+            vault.promote(connection);
+            String first = preferences.getString("encrypted", null);
+            var transport = reader.publicUiConnection();
+            vault.write(connection);
+            assertEquals(first, preferences.getString("encrypted", null));
+            assertSame(transport, reader.publicUiConnection());
+
+            var cookie = new JSONObject().put("name", "open_triage_session").put("value", "synthetic")
+                .put("path", "/api").put("expires", System.currentTimeMillis() + 60000);
+            var rotated = TrustedConnection.restore(connection.saved().put("cookies", new org.json.JSONArray().put(cookie)));
+            vault.write(rotated);
+            assertNotEquals(first, preferences.getString("encrypted", null));
+            assertEquals("synthetic", vault.read().saved().getJSONArray("cookies").getJSONObject(0).getString("value"));
+            assertEquals(0, reader.publicUiConnection().saved().getJSONArray("cookies").length());
+
+            vault.stageHandoff(rotated, new JSONObject().put("pending", true));
+            assertNull(reader.publicUiConnection());
+            vault.promoteHandoff(new TrustedConnection("https://replacement.example", ""));
+            assertEquals("https://replacement.example", reader.publicUiConnection().origin);
+            assertNull(reader.pendingHandoff());
+        } finally { preferences.edit().clear().commit(); }
+    }
     @Test public void expiredAuthenticatedLegacyTrustKeepsItsOriginalScopeButCannotSendRequests() throws Exception {
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         var preferences=context.getSharedPreferences("connection-v1",Context.MODE_PRIVATE);

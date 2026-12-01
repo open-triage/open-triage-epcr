@@ -16,6 +16,11 @@ import org.json.JSONObject;
 final class ConnectionVault {
     private static final String ALIAS = "open-triage.connection.v1";
     private final android.content.SharedPreferences preferences;
+    private String committedEnvelope;
+    private String committedConnection;
+    private JSONObject committedContinuation;
+    private String publicUiEnvelope;
+    private TrustedConnection publicUiTransport;
     ConnectionVault(Context context) { preferences = context.getSharedPreferences("connection-v1", Context.MODE_PRIVATE); }
     private SecretKey key() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
@@ -27,6 +32,9 @@ final class ConnectionVault {
     }
     private JSONObject readJson(String slot) throws Exception {
         String encoded = preferences.getString(slot, null);
+        return decrypt(slot, encoded);
+    }
+    private JSONObject decrypt(String slot, String encoded) throws Exception {
         if (encoded == null) return null;
         JSONObject envelope = new JSONObject(encoded);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -41,10 +49,34 @@ final class ConnectionVault {
         cipher.updateAAD((slot.equals("encrypted") ? ALIAS : ALIAS + ":" + slot).getBytes(StandardCharsets.UTF_8));
         byte[] encrypted = cipher.doFinal(value.toString().getBytes(StandardCharsets.UTF_8));
         JSONObject envelope = new JSONObject().put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).put("body", Base64.encodeToString(encrypted, Base64.NO_WRAP));
-        if (!preferences.edit().putString(slot, envelope.toString()).commit()) throw new IllegalStateException("Connection storage unavailable");
+        String encoded = envelope.toString();
+        if (!preferences.edit().putString(slot, encoded).commit()) throw new IllegalStateException("Connection storage unavailable");
+        if (slot.equals("encrypted")) {
+            committedEnvelope = encoded;
+            JSONObject connection = value.optJSONObject("connection");
+            committedConnection = connection == null ? null : connection.toString();
+            JSONObject continuation = value.optJSONObject("personalContinuation");
+            committedContinuation = continuation == null ? null : new JSONObject(continuation.toString());
+        }
     }
     TrustedConnection read() throws Exception {
         var saved = readJson("encrypted"); return saved == null || !saved.has("connection") && !saved.has("origin") ? null : TrustedConnection.restore(saved.has("connection") ? saved.getJSONObject("connection") : saved);
+    }
+    // Reuse TLS setup across WebView workers. Authenticate the current vault
+    // before each lookup, including after the asset download.
+    synchronized TrustedConnection publicUiConnection() throws Exception {
+        String encoded = preferences.getString("encrypted", null);
+        if (encoded == null) return null;
+        JSONObject state = decrypt("encrypted", encoded);
+        if (encoded.equals(publicUiEnvelope)) return publicUiTransport;
+        JSONObject connection = state.has("origin") ? state : state.optJSONObject("connection");
+        TrustedConnection transport = null;
+        if (connection != null && !state.has("enrollment") && !state.has("handoff")) {
+            transport = TrustedConnection.restore(connection).publicUiOnly();
+        }
+        publicUiEnvelope = encoded;
+        publicUiTransport = transport;
+        return transport;
     }
     JSONObject pending() throws Exception { var saved = readJson("encrypted"); return saved == null ? null : saved.optJSONObject("enrollment"); }
     String legacyStorageScope() throws Exception {
@@ -57,7 +89,13 @@ final class ConnectionVault {
         if (!scope.matches("[A-Za-z0-9_-]{43}") || !java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.util.Base64.getUrlDecoder().decode(scope)).equals(scope)) throw new IllegalStateException("Invalid legacy storage proof");
         return scope;
     }
-    void write(TrustedConnection connection) throws Exception { writeState(connection, pending()); }
+    void write(TrustedConnection connection) throws Exception {
+        if (committedEnvelope != null && committedEnvelope.equals(preferences.getString("encrypted", null))) {
+            if (connection != null && connection.saved().toString().equals(committedConnection) &&
+                    (committedContinuation == null || NativePersonalContinuation.matches(committedContinuation, connection))) return;
+        }
+        writeState(connection, pending());
+    }
     void stage(TrustedConnection connection, JSONObject enrollment) throws Exception { writeState(connection, enrollment); }
     void promote(TrustedConnection connection) throws Exception { writeState(connection, null); }
     JSONObject pendingHandoff() throws Exception { var saved = readJson("encrypted"); return saved == null ? null : saved.optJSONObject("handoff"); }
