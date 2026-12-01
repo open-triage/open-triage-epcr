@@ -1,4 +1,5 @@
 {
+  "stationary.westCategoryFinding": "{category} · {finding}",
   "mobile.avpu": "Level of responsiveness",
   "clinicalSelect.chooseValue": "Choose a value",
   "clinicalSelect.search": "Search {label}",

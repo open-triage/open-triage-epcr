@@ -5,7 +5,7 @@ import { resolveCatalogElementText, resolveCatalogGroupText } from "../app/catal
 import { resolveMessage } from "../app/localization";
 import { useAgencyTimeZone } from "../app/agency-time-zone";
 import type { FormLanguage } from "../app/form-localization";
-import { decisionSupportElementKey, type ClinicalFormConfiguration, type EncounterDocument, type EncounterGroupInstance, type EncounterValue } from "@open-triage/contracts";
+import { type ClinicalFormConfiguration, type EncounterDocument, type EncounterGroupInstance, type EncounterValue } from "@open-triage/contracts";
 import React, { createContext, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import {
   addRepeatingGroupOccurrence,
@@ -33,7 +33,8 @@ import { actionableStationaryFindings, stationaryReviewFindings, validateStation
 import { bundledEncounterDefinition, INITIAL_SHELL_STATE, reviewEncounter } from "../app/standard-encounter";
 import { withoutDemoProvenance } from "../app/demo-provenance";
 import { provisionalVitalReadings, vitalReadingHistory } from "../app/vital-carry-forward";
-import { RepeatedCustomFields, setCustomOccurrence } from "./repeated-custom-fields";
+import { StationaryWestField } from "./stationary-west-field";
+import { setCustomOccurrence } from "./repeated-custom-fields";
 import { refreshFinalizedVital } from "../app/canonical-events";
 
 export { stationaryGroupValidationFindings } from "../app/stationary-record";
@@ -241,13 +242,14 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
   useEffect(() => {
     const animationFrame = window.requestAnimationFrame(() => {
       const initial = frame.current?.querySelector<HTMLElement>("[autofocus]")
+        ?? frame.current?.querySelector<HTMLElement>(".stationary-group-dialog-fields :is(.clinical-searchable-trigger, input, select, textarea):enabled")
         ?? frame.current?.querySelector<HTMLElement>("input, select, textarea")
         ?? frame.current?.querySelector<HTMLElement>("button");
       initial?.focus();
     });
     const keydown = (event: KeyboardEvent) => {
       const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
-      if (dialogs.item(dialogs.length - 1) !== frame.current) return;
+      if (event.defaultPrevented || dialogs.item(dialogs.length - 1) !== frame.current) return;
       if (event.key === "Escape") { event.preventDefault(); cancelDialog(); return; }
       if (event.key !== "Tab" || !frame.current) return;
       const controls = [...frame.current.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)")];
@@ -273,7 +275,8 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
   const { label, actionLabel } = groupLabels(placement, clinicalForm, language);
   const validationFindings = stationaryGroupValidationFindings(draft, liveFindings, placement.id, instance.instanceId);
   const groupOnlyFindings = validationFindings.filter((finding) => !(finding.target.fieldId ?? finding.target.elementId));
-  const westFields = Object.values(west?.fields ?? {});
+  const westFields = west ? [west.fields.categories, west.fields.criteria, west.fields.noWarningCriteria,
+    west.fields.overrideColour, west.fields.newsScale, west.fields.physiologyScore] : [];
   const save = () => onSave(west ? refreshFinalizedVital(draft, instance.instanceId, west, timeZone, timeChanged) : draft);
 
   return <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
@@ -286,27 +289,20 @@ function RepeatingGroupDialog({ placement, draft, instanceId, isNew, returnFocus
       </div>
       <VitalSuggestionsContext.Provider value={{ readings: suggestions, confirm: confirmReading }}>
       <div className="stationary-group-dialog-fields">
+        {westFields.map(field => <StationaryWestField key={field.id} field={field} instance={instance}
+          findingsDefinition={west && field === west.fields.criteria ? west.definition : undefined}
+          language={language} disabled={!editable || Boolean(field.readOnly)} onChange={(value, previousId) => {
+            if (value?.kind === "coded" && field === west?.fields.overrideColour && clinicianId) {
+              value = { ...value, attributes: { enteredBy: clinicianId, enteredAt: new Date().toISOString(),
+                calculatedColourWhenSelected: instance.decisionSupportCalculation?.colour ?? null } };
+            }
+            onDraftChange(setCustomOccurrence(draft, field, instance.instanceId, value, previousId));
+          }} />)}
         {placement.elements.map((element, index) => editable && element.mode !== "read-only"
-          ? <GroupField key={element.id} document={draft} instance={instance} placement={element} findings={validationFindings} initialFocus={index === 0} catalogFields={clinicalForm?.catalogFields} onDocumentChange={onDraftChange} />
+          ? <GroupField key={element.id} document={draft} instance={instance} placement={element} findings={validationFindings} initialFocus={!westFields.length && index === 0} catalogFields={clinicalForm?.catalogFields} onDocumentChange={onDraftChange} />
           : <ReadOnlyGroupField key={element.id} instance={instance} placement={element} findings={validationFindings} catalogFields={clinicalForm?.catalogFields} />)}
         {!placement.elements.length && <p>{t("stationary.noDirectFields")}</p>}
       </div>
-      {westFields.map(field => <fieldset key={field.id} disabled={!editable || field.readOnly}>
-        <RepeatedCustomFields document={draft} language={language} targetInstanceId={instance.instanceId}
-          fields={[{ key: field.id, source: { kind: "custom", elementDefinitionId: field.id } }]}
-          definitions={{ [field.id]: field }} onDocumentChange={next => {
-            if (field === west?.fields.overrideColour && clinicianId) {
-              const row = repeatingGroupInstances(next, placement.id).find(candidate => candidate.instanceId === instance.instanceId);
-              const value = row?.elements.find(element => element.id === decisionSupportElementKey(field))?.values[0];
-              if (value?.kind === "coded") {
-                const attributes = { enteredBy: clinicianId, enteredAt: new Date().toISOString(),
-                  calculatedColourWhenSelected: instance.decisionSupportCalculation?.colour ?? null };
-                next = setCustomOccurrence(next, field, instance.instanceId, { ...value, attributes }, value.occurrenceId);
-              }
-            }
-            onDraftChange(next);
-          }} />
-      </fieldset>)}
       <NestedGroupContents document={draft} placement={placement} parentInstanceId={instance.instanceId} findings={liveFindings} clinicalForm={clinicalForm} onDocumentChange={onDraftChange} />
       </VitalSuggestionsContext.Provider>
       {editable && <div className="note-dialog-actions">

@@ -433,7 +433,10 @@ const westDecisionSupport = {
   definition: westDefinition, fields: {
     overrideColour: { ...westFixtureCoded("OverrideColour"), ...westOverrideField },
     categories: westFixtureCoded("Categories"),
-    criteria: westFixtureCoded("Criteria"),
+    criteria: { ...westFixtureCoded("Criteria"), recurrence: "multiple", choices: [
+      { code: "allergy.02", label: "Acute, potentially serious allergic reaction" },
+      { code: "allergy.none", label: "No criteria met" }, { code: "infection.none", label: "No criteria met" },
+    ] },
     noWarningCriteria: { ...westFixtureCoded("NoWarningCriteria"), datatype: "boolean" },
     newsScale: { ...westFixtureCoded("NewsScale"), choices: Object.entries(westDefinition.assessment.elements.newsScale.values)
       .map(([code, scale]) => ({ code, label: scale.label.en })) },
@@ -973,11 +976,19 @@ test("Stationary keeps Vitals and saves ordinary WEST fields without finalizing 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("combobox", { name: "WEST override" })).toHaveCount(0);
   const scale = dialog.locator('[data-element-id="west.opentriage.org.FixtureNewsScale"]');
-  await scale.getByRole("button", { name: "Add value" }).click();
-  await scale.getByRole("combobox").selectOption("code:copd");
-  const noWarning = dialog.locator('[data-element-id="west.opentriage.org.FixtureNoWarningCriteria"]');
-  await noWarning.getByRole("button", { name: "Add value" }).click();
-  await noWarning.getByRole("combobox").selectOption("true");
+  const westPickers = dialog.locator(".stationary-group-dialog-fields").first().locator(":scope > fieldset");
+  await expect(westPickers.first()).toHaveAttribute("data-element-id", "west.opentriage.org.FixtureCategories");
+  await expect(dialog.getByRole("button", { name: "Categories", exact: true })).toBeFocused();
+  const findings = dialog.getByRole("button", { name: "Criteria", exact: true });
+  await findings.click();
+  await expect(dialog.getByRole("option", { name: "Allergy · Acute, potentially serious allergic reaction", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: "Allergy · No criteria met", exact: true })).toBeVisible();
+  await dialog.getByRole("option", { name: "Infection/fever/sepsis · No criteria met", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(findings).toHaveText("Infection/fever/sepsis · No criteria met");
+  await scale.getByRole("button", { name: "NewsScale" }).click();
+  await dialog.getByRole("option", { name: westDefinition.assessment.elements.newsScale.values.copd!.label.en }).click();
+  await dialog.getByRole("combobox", { name: "NoWarningCriteria" }).selectOption("true");
   const respiratoryRate = dialog.locator('[data-element-id="eVitals.14"] input').first();
   await respiratoryRate.fill("30");
   const synced = page.waitForRequest(`**/api/reports/${reportId}/draft-changes`);
