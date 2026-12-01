@@ -29,11 +29,11 @@ export function localRouting(environment = process.env) {
     }
     if (publicHost && request.headers.host?.split(":")[0] === publicHost) {
       // Keep the landing origin separate from the app and its service worker.
-      if (pathname !== "/" && pathname !== "/site.css") {
+      if (pathname !== "/" && pathname !== "/site.css" && pathname !== "/favicon.svg") {
         response.writeHead(404).end("Not found");
         return true;
       }
-      request.url = pathname === "/" ? "/landing/index.html" : "/landing/site.css";
+      request.url = pathname === "/" ? "/landing/index.html" : `/landing${pathname}`;
     }
     return false;
   };

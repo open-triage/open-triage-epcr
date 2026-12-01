@@ -47,6 +47,8 @@ test("generated nginx config contains the restrictive CSP and browser hardening 
 
   assert.doesNotMatch(output, /__CONTENT_SECURITY_POLICY__|unsafe-inline|unsafe-eval/);
   assert.match(output, /add_header Content-Security-Policy/);
+  assert.match(output, /default-src 'none'; style-src 'self'; img-src 'self';/,
+    "the landing host allows its own favicon under its restrictive CSP");
   assert.match(output, /frame-ancestors 'none'/);
   assert.match(output, /add_header X-Content-Type-Options "nosniff" always/);
   assert.match(output, /add_header Referrer-Policy "strict-origin-when-cross-origin" always/);

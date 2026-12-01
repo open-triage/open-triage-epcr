@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
-import { mkdir, rm, writeFile, copyFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile, copyFile, cp } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 
@@ -21,6 +21,7 @@ export async function buildNativeBootstrap(output = fileURLToPath(new URL('../na
   await build({ absWorkingDir: web, entryPoints: ['service-worker/service-worker.ts'], outfile: join(output, 'sw.js'), bundle: true, format: 'iife', minify: true,
     define: { __OPEN_TRIAGE_BUILD_SHA__: JSON.stringify('native-bootstrap') } });
   await copyFile(join(web, 'public/manifest.webmanifest'), join(output, 'manifest.webmanifest'));
+  await cp(join(web, 'public/icons'), join(output, 'icons'), { recursive: true });
   return output;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await buildNativeBootstrap();

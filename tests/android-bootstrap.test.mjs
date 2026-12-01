@@ -11,7 +11,11 @@ test('the actual APK bootstrap contains pairing/loading code and excludes the cl
   try {
     await buildNativeBootstrap(directory);
     assert.doesNotThrow(() => verifyPackagedPairing(directory));
-    assert.deepEqual((await readdir(directory)).sort(), ['404', 'admin-preview', 'enroll', 'index.html', 'manifest.webmanifest', 'native-bootstrap.css', 'native-bootstrap.js', 'review-call', 'sw.js'].sort());
+    assert.deepEqual((await readdir(directory)).sort(), ['404', 'admin-preview', 'enroll', 'icons', 'index.html', 'manifest.webmanifest', 'native-bootstrap.css', 'native-bootstrap.js', 'review-call', 'sw.js'].sort());
+    const manifest = JSON.parse(await readFile(join(directory, 'manifest.webmanifest'), 'utf8'));
+    for (const icon of manifest.icons) {
+      assert((await readFile(join(directory, icon.src))).length > 0, `Missing packaged icon: ${icon.src}`);
+    }
     const html = await readFile(join(directory, 'index.html'), 'utf8');
     assert(html.includes('/native-bootstrap.js')); assert(!html.includes('/_next/'));
     await mkdir(join(directory, '_next'));

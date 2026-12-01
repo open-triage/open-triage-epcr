@@ -50,6 +50,7 @@ test("landing selection is configurable and does not expose the app service work
   const port = await listen(t, (req, res) => { if (!route(req, res)) res.end(req.url); });
   assert.equal((await call(port, "public.localhost:3000", "/")).body, "/landing/index.html");
   assert.equal((await call(port, "public.localhost:3000", "/site.css")).body, "/landing/site.css");
+  assert.equal((await call(port, "public.localhost:3000", "/favicon.svg")).body, "/landing/favicon.svg");
   assert.equal((await call(port, "public.localhost:3000", "/sw.js")).status, 404);
   assert.equal((await call(port, "agency.localhost:3000", "/")).body, "/");
   const disabled = localRouting({ OPEN_TRIAGE_PUBLIC_SITE_HOST: "" });
