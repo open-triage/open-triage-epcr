@@ -88,3 +88,56 @@ test("installation rejects HTML script/style fallbacks and removes the incomplet
     assert.equal(activated,false);assert.deepEqual(removed,["open-triage-shell-v5-invalid-install"]);
   }
 });
+
+test("old APK icon transport failures do not block installation or cache fallback HTML", async () => {
+  const { build } = await import("esbuild");
+  const { runInNewContext } = await import("node:vm");
+  const compiled = await build({entryPoints:[new URL("../service-worker/service-worker.ts",import.meta.url).pathname],bundle:true,write:false,format:"iife",define:{__OPEN_TRIAGE_BUILD_SHA__:JSON.stringify("old-apk-icons")}});
+  const origin = "https://fixture.test";
+  const images = ["/favicon.svg", "/apple-touch-icon.png", "/icons/icon-192.png"];
+  for (const failure of ["404", "network", "html", "none"] as const) {
+    let install!: (event: unknown) => void, installed!: Promise<void>, activated = false;
+    const cached = new Map<string, Response>(), removed: string[] = [];
+    runInNewContext(compiled.outputFiles[0]!.text, {
+      URL, self:{registration:{scope:origin+"/"},location:{origin},skipWaiting(){activated=true;},addEventListener(type:string,handler:typeof install){if(type==="install")install=handler;}},
+      caches:{open:async()=>({put:async(url:string,response:Response)=>{cached.set(url,response);}}),delete:async(name:string)=>{removed.push(name);}},
+      fetch:async(url:string)=>{
+        const path = new URL(url).pathname;
+        if (images.includes(path)) {
+          if (failure === "network") throw new TypeError("Blocked by published APK");
+          return new Response(failure === "none" ? "icon" : "<html>Bundled loader</html>", {
+            status:failure === "404" ? 404 : 200,
+            headers:{"content-type":failure === "none" ? (path.endsWith("svg") ? "image/svg+xml" : "image/png") : "text/html"},
+          });
+        }
+        if (path === "/") return new Response(images.map(href=>`<link rel="icon" href="${href}">`).join("")+ '<script src="/_next/static/app.js"></script><link rel="stylesheet" href="/_next/static/app.css">', {headers:{"content-type":"text/html"}});
+        return new Response("public shell asset", {headers:{"content-type":path.endsWith("js") ? "text/javascript" : path.endsWith("css") ? "text/css" : "application/manifest+json"}});
+      },
+    });
+    install({waitUntil(task:Promise<void>){installed=task;}});
+    await installed;
+    assert.equal(activated,true,failure);
+    assert.deepEqual(removed,[]);
+    for (const path of ["/", "/manifest.webmanifest", "/_next/static/app.js", "/_next/static/app.css"]) assert(cached.has(origin+path),path);
+    for (const image of images) assert.equal(cached.has(origin+image),failure === "none",image);
+  }
+});
+
+test("unavailable required assets still reject installation even when icons are optional", async () => {
+  const { build } = await import("esbuild");
+  const { runInNewContext } = await import("node:vm");
+  const compiled = await build({entryPoints:[new URL("../service-worker/service-worker.ts",import.meta.url).pathname],bundle:true,write:false,format:"iife",define:{__OPEN_TRIAGE_BUILD_SHA__:JSON.stringify("missing-required")}});
+  for (const asset of ["/_next/static/app.js", "/_next/static/app.css", "/manifest.webmanifest"]) {
+    let install!: (event: unknown) => void, installed!: Promise<void>, activated = false;
+    const removed: string[] = [];
+    runInNewContext(compiled.outputFiles[0]!.text, {
+      URL, self:{registration:{scope:"https://fixture.test/"},location:{origin:"https://fixture.test"},skipWaiting(){activated=true;},addEventListener(type:string,handler:typeof install){if(type==="install")install=handler;}},
+      caches:{open:async()=>({put:async()=>{}}),delete:async(name:string)=>{removed.push(name);}},
+      fetch:async(url:string)=>new Response(new URL(url).pathname === "/" ? `<link href="${asset}"><link rel="icon" href="/favicon.svg">` : "Unavailable",{status:new URL(url).pathname === "/" ? 200 : 404}),
+    });
+    install({waitUntil(task:Promise<void>){installed=task;}});
+    await assert.rejects(installed,/shell asset unavailable/);
+    assert.equal(activated,false);
+    assert.deepEqual(removed,["open-triage-shell-v5-missing-required"]);
+  }
+});

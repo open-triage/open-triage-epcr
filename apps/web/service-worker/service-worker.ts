@@ -25,7 +25,12 @@ function usableShellResponse(url: string, response: Response): boolean {
   const type = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (pathname.endsWith(".js")) return type === "application/javascript" || type === "text/javascript";
   if (pathname.endsWith(".css")) return type === "text/css";
+  if (isShellImage(url)) return Boolean(type?.startsWith("image/"));
   return true;
+}
+
+function isShellImage(url: string): boolean {
+  return /\.(?:png|jpe?g|webp|svg|ico)$/.test(new URL(url).pathname);
 }
 
 async function cacheStaticShell(): Promise<void> {
@@ -38,9 +43,15 @@ async function cacheStaticShell(): Promise<void> {
     .filter((value) => new URL(value).origin === self.location.origin);
   await cache.put(appRoot, rootResponse);
   await Promise.all([...new Set([...appShell.slice(1), ...linkedAssets])].map(async (url) => {
-    const response = await fetch(url);
-    if (!usableShellResponse(url, response)) throw new Error("Application shell asset unavailable");
-    await cache.put(url, response);
+    try {
+      const response = await fetch(url);
+      if (!usableShellResponse(url, response)) throw new Error("Application shell asset unavailable");
+      await cache.put(url, response);
+    } catch (error) {
+      // Older installed APKs cannot transport newly added public icon paths.
+      // Decorations must not prevent the shared application from starting.
+      if (!isShellImage(url)) throw error;
+    }
   }));
 }
 

@@ -44,7 +44,9 @@ for (const native of [false, true]) test(`${native ? "Android" : "browser"} shar
       const bootstrap = url.searchParams.has("bootstrap") && !bootstrapServed;
       if (bootstrap) bootstrapServed = true;
       response.setHeader("Content-Type", "text/html");
-      response.end(`<html><head><script defer src="/_next/static/app.js"></script></head><body>${bootstrap ? '<section id="native-bootstrap" class="native-ui-loading">Bundled loader</section>' : `<h1>Server UI ${version}</h1>`}<div id="root"></div></body></html>`);
+      // Published APKs may reject new icon paths even while transporting the UI.
+      // Leave these unavailable throughout install, update and offline recovery.
+      response.end(`<html><head><link rel="icon" href="/favicon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><script defer src="/_next/static/app.js"></script></head><body>${bootstrap ? '<section id="native-bootstrap" class="native-ui-loading">Bundled loader</section>' : `<h1>Server UI ${version}</h1>`}<div id="root"></div></body></html>`);
     }
     else response.writeHead(404).end();
   }).listen(0, "127.0.0.1");
