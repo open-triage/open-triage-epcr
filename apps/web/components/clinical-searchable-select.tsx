@@ -36,9 +36,14 @@ export function ClinicalSearchableSelect({ label, value, values, options, disabl
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [placement, setPlacement] = useState<Placement | null>(null);
-  const visible = options.filter((option) => (option.accessibleLabel ?? option.label).toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+  const selectedKeys = new Set(values);
+  const selectedValues = options.filter(option => selectedKeys.has(option.key));
+  const orderedOptions = selectedValues.length
+    ? [...selectedValues, ...options.filter(option => !selectedKeys.has(option.key))]
+    : options;
+  const searchText = query.toLocaleLowerCase();
+  const visible = orderedOptions.filter(option => (option.accessibleLabel ?? option.label).toLocaleLowerCase().includes(searchText));
   const selected = options.find((option) => option.key === value);
-  const selectedValues = values ? options.filter((option) => values.includes(option.key)) : [];
   const language = typeof document !== "undefined" ? document.documentElement.lang : "en";
   const emptyLabel = placeholder ?? resolveMessage(language, "clinicalSelect.chooseValue");
 
@@ -154,9 +159,9 @@ export function ClinicalSearchableSelect({ label, value, values, options, disabl
         }} />
       <div id={`${id}-options`} className="clinical-searchable-options" role="listbox" aria-label={label} aria-multiselectable={values ? true : undefined}>
         {visible.length ? visible.map((option, index) => <button key={option.key} id={`${id}-option-${index}`}
-          type="button" role="option" disabled={option.disabled} data-west-colour={option.triageColour} aria-selected={values ? values.includes(option.key) : option.key === value}
+          type="button" role="option" disabled={option.disabled} data-west-colour={option.triageColour} aria-selected={values ? selectedKeys.has(option.key) : option.key === value}
           aria-label={option.accessibleLabel}
-          className={`${index === active ? "is-active " : ""}${values?.includes(option.key) ? "is-selected" : ""}`.trim()}
+          className={`${index === active ? "is-active " : ""}${selectedKeys.has(option.key) ? "is-selected" : ""}`.trim()}
           onMouseEnter={() => setActive(index)} onClick={() => commit(option.key)}>{option.label}</button>)
           : <div className="clinical-searchable-empty" role="status">{resolveMessage(language, "clinicalSelect.noMatches")}</div>}
       </div>

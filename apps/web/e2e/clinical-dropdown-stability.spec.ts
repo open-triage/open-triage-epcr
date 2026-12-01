@@ -99,3 +99,28 @@ test("mouse opening keeps the first choice under the original pointer", async ({
   await page.mouse.click(x, y);
   await expect(trigger).toHaveText("Clinical option 1");
 });
+
+test("multiselect lists keep selected matches first across filtering, reopening and deselection", async ({ page }) => {
+  const trigger = page.getByRole("button", { name: "Clinical field" });
+  await trigger.click();
+  const options = page.getByRole("option");
+  const search = page.getByRole("combobox");
+  for (const number of [21, 12]) {
+    await search.fill(`option ${number}`);
+    await search.press("Enter");
+  }
+  await expect(options.nth(0)).toHaveText("Clinical option 12");
+  await expect(options.nth(1)).toHaveText("Clinical option 21");
+  await expect(options.nth(2)).toHaveText("Clinical option 1");
+
+  await search.press("Escape");
+  await trigger.click();
+  await search.fill("option 2");
+  await expect(options.first()).toHaveText("Clinical option 21");
+  await expect(options.nth(1)).toHaveText("Clinical option 2");
+  await search.press("Enter");
+  await expect(options.first()).toHaveText("Clinical option 12");
+  await expect(options.nth(1)).toHaveText("Clinical option 1");
+  await expect(options.nth(20)).toHaveText("Clinical option 21");
+  await expect(options.nth(20)).toHaveAttribute("aria-selected", "false");
+});
