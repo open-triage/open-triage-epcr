@@ -90,15 +90,25 @@ export function installAndroidTransport(): void {
 export const MAX_NATIVE_BODY_BYTES = 16 * 1024 * 1024;
 function encodeBytes(bytes: Uint8Array): string {
   if (bytes.length > MAX_NATIVE_BODY_BYTES) throw new Error("Oversized native request");
+  const native = bytes as Uint8Array & { toBase64?: () => string };
+  if (native.toBase64) return native.toBase64();
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
   return btoa(binary);
 }
 function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
   if (encoded.length > Math.ceil(MAX_NATIVE_BODY_BYTES / 3) * 4) throw new Error("Oversized native response");
+  const native = Uint8Array as Uint8ArrayConstructor & { fromBase64?: (value: string) => Uint8Array<ArrayBuffer> };
+  if (native.fromBase64) {
+    const bytes = native.fromBase64(encoded);
+    if (bytes.length > MAX_NATIVE_BODY_BYTES) throw new Error("Oversized native response");
+    return bytes;
+  }
   const binary = atob(encoded);
   if (binary.length > MAX_NATIVE_BODY_BYTES) throw new Error("Oversized native response");
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
 }
 
 export function androidFetch(browserFetch: typeof fetch, nativeRequest: ConnectionPlugin["request"], localOrigin: string): typeof fetch {

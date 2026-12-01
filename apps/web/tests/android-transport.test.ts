@@ -43,6 +43,34 @@ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) test(`native ${method} 
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), bytes);
   assert.equal(response.headers.get('content-type'), 'image/jpeg');
 });
+test('native typed-array codecs preserve bridge bytes and enforce the decoded size limit', async (t) => {
+  const values = Uint8Array.of(0, 127, 128, 255);
+  let encoded = 0, decoded = 0;
+  // Node versions used by CI can predate the WebView typed-array codecs.
+  const encoder = Object.getOwnPropertyDescriptor(Uint8Array.prototype, 'toBase64');
+  const decoder = Object.getOwnPropertyDescriptor(Uint8Array, 'fromBase64');
+  t.after(() => {
+    if (encoder) Object.defineProperty(Uint8Array.prototype, 'toBase64', encoder);
+    else Reflect.deleteProperty(Uint8Array.prototype, 'toBase64');
+    if (decoder) Object.defineProperty(Uint8Array, 'fromBase64', decoder);
+    else Reflect.deleteProperty(Uint8Array, 'fromBase64');
+  });
+  Object.defineProperty(Uint8Array.prototype, 'toBase64', { configurable: true, value(this: Uint8Array) {
+    encoded++; return Buffer.from(this).toString('base64');
+  } });
+  Object.defineProperty(Uint8Array, 'fromBase64', { configurable: true, value(value: string) {
+    decoded++; return Uint8Array.from(Buffer.from(value, 'base64'));
+  } });
+  const echo = androidFetch(fetch, async req => ({ status: 200, headers: {}, bodyBase64: req.bodyBase64! }), 'https://localhost');
+  const response = await echo('/api/media', { method: 'POST', body: values });
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), values);
+  assert.equal(encoded, 1); assert.equal(decoded, 1);
+  // One extra byte can have the same encoded length because of padding.
+  const oversized = Buffer.alloc(16 * 1024 * 1024 + 1).toString('base64');
+  const download = androidFetch(fetch, async () => ({ status: 200, headers: {}, bodyBase64: oversized }), 'https://localhost');
+  await assert.rejects(download('/api/media'), /Oversized native response/);
+});
+
 for (const status of [204, 205, 304]) test(`native ${status} has no response body`, async () => {
   const response = await androidFetch(fetch, async () => ({ status, headers: {}, bodyBase64: '' }), 'https://localhost')('/api/test');
   assert.equal(response.body, null);
