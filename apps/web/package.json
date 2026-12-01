@@ -1,6 +1,6 @@
 {
   "name": "@open-triage/web",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
@@ -26,7 +26,7 @@
     "test:public-demo": "playwright test --config playwright.public-demo.config.ts"
   },
   "dependencies": {
-    "@open-triage/contracts": "0.1.9",
+    "@open-triage/contracts": "0.2.0",
     "next": "^16.3.3",
     "qrcode": "1.5.4",
     "react": "^19.2.0",
