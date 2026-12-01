@@ -6,6 +6,7 @@ import { runReportRecoveryJourney } from './report-journey.mjs';
 import { captureAndroidFailure, redactAndroidDiagnostics } from './diagnostics.mjs';
 import { startLiveInstrumentation } from './live-instrumentation.mjs';
 import { stopFixtureChild } from './fixture-processes.mjs';
+import { assertInstrumentationSuite } from './instrumentation.mjs';
 
 /** One generic APK, one API/database and real retained clinical work across TLS changes. */
 export async function runTlsJourney({ root, fixture, material, child, adb, serial, run, api }) {
@@ -26,7 +27,7 @@ export async function runTlsJourney({ root, fixture, material, child, adb, seria
     const result=spawnSync(adb,args,{cwd:root,encoding:'utf8',timeout:600000});
     const output=redactAndroidDiagnostics(String(result.stdout??'')+'\n'+String(result.stderr??''),Object.entries(extra).filter(([key])=>/artifact/i.test(key)).map(([,value])=>value));
     console.log(output);assert.equal(result.status,0,`Actual TLS phase ${phase} child failed (${result.signal??'nonzero exit'})`);
-    assert.match(output,/OK \(1 test\)/,`Actual TLS phase ${phase}`);
+    assertInstrumentationSuite(output,['org.opentriage.development.TlsRotationJourneyTest'],`Actual TLS phase ${phase}`);
     return output;
   };
   const stop=()=>run(adb,['-s',serial,'shell','am','force-stop','org.opentriage.development']);

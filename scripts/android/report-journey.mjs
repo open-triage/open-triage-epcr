@@ -1,4 +1,4 @@
-import {adbShellArguments} from './instrumentation.mjs';
+import {adbShellArguments,assertInstrumentationSuite} from './instrumentation.mjs';
 import {observeNativePdfCalls} from './pdf-native-observer.mjs';
 import {decodeUpgradePreparationReceipt} from './upgrade-policy-fixture.mjs';
 import { captureAndroidFailure } from './diagnostics.mjs';
@@ -33,7 +33,7 @@ export async function runReportRecoveryJourney({ root, fixture, adb, serial, run
   const instrument = (phase, username, password, extra = {}) => {
     const args = argumentsFor(phase, username, password, extra);
     const result = execFileSync(adb, adbShellArguments(args), { cwd: root, encoding: 'utf8', timeout: 600000 });
-    console.log(result); assert.match(result, /OK \(1 test\)/, `Android protected-work phase ${phase}`);
+    console.log(result); assertInstrumentationSuite(result,['org.opentriage.development.ReportRecoveryJourneyTest'],`Android protected-work phase ${phase}`);
     return result;
   };
   const prepareUntilKilled = (phase = 'prepare', extra = {}) => {
@@ -141,7 +141,7 @@ export async function runReportRecoveryJourney({ root, fixture, adb, serial, run
           console.log(await live.ready);await change();
           timer=setTimeout(()=>{timedOut=true;live.child.kill('SIGTERM');},60000);
           const result=await live.closed;console.log(result.output);assert.equal(timedOut,false);
-          assert.match(result.output,/(?:^|\n)OK \(1 test\)(?:\r?\n|$)/);assert.match(result.output,/INSTRUMENTATION_CODE: -1(?:\r?\n|$)/);assert.doesNotMatch(result.output,/FAILURES!!!|INSTRUMENTATION_FAILED|shortMsg=/);
+          assertInstrumentationSuite(result.output,['org.opentriage.development.ReportRecoveryJourneyTest']);
           assert.match(result.output,/opentriage_pdf_authority_detection_ms=\d+/);
         } finally {
           clearTimeout(timer);

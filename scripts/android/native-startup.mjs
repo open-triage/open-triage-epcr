@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import releaseCatalog from '@open-triage/contracts/config/android-releases.json' with {type:'json'};
 import {approvedAndroidReleaseUrl,parseAndroidReleaseDescriptor} from '@open-triage/contracts/android-release';
 import {verifyInstrumentationClasses} from './instrumentation-contents.mjs';
+import {assertInstrumentationSuite} from './instrumentation.mjs';
 
 /** One installed startup contract for general and focused instrumentation callers. */
 export function nativeStartupArguments({serial,applicationId='org.opentriage.development',classes=nativeStartupClasses,extras={}},catalog=releaseCatalog) {
@@ -48,6 +49,5 @@ export const nativeStartupClasses=Object.freeze([
 ]);
 export function assertNativeStartupInstrumentation(output){
  const message='All installed startup, reply lifecycle and transition recovery cases must pass';
- assert.doesNotMatch(output,/FAILURES!!!|INSTRUMENTATION_FAILED|Process crashed\./,message);
- assert.match(output,new RegExp(`(?:^|\\n)OK \\(${nativeStartupClasses.length} tests\\)(?:\\r?\\n|$)`),message);
+ assertInstrumentationSuite(output,nativeStartupClasses,message);
 }

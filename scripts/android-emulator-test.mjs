@@ -1,7 +1,7 @@
 import { issueNamedFixtureEnrollment } from './android/pairing-fixture.mjs';
 import { buildHostedUi } from './android/hosted-ui.mjs';
 import {scopedAgencyAdbdRoot} from './android/scoped-adbd-root.mjs';
-import {adbShellArguments} from './android/instrumentation.mjs';
+import {adbShellArguments,assertInstrumentationSuite} from './android/instrumentation.mjs';
 import {nativeStartupArguments,assertNativeStartupInstrumentation} from './android/native-startup.mjs';
 import { runAgencyHandoffJourney } from './android/agency-handoff-journey.mjs';
 import {runNativePdfJourney} from './android/pdf-journey.mjs';
@@ -60,7 +60,7 @@ try {
   run(adb, ['-s', serial, 'shell', 'pm', 'clear', 'org.opentriage.development']);
   if(scope.startupAndComponents){
   const legacyVault = execFileSync(adb, adbShellArguments(['-s', serial, 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', 'org.opentriage.development.LegacyConnectionVaultTest', '-e','expiredCaBase64',Buffer.from(tlsMaterial.expiredTrustCa).toString('base64'), 'org.opentriage.development.test/androidx.test.runner.AndroidJUnitRunner']), {cwd: root, encoding: 'utf8', timeout: 600000});
-  console.log(legacyVault); assert.match(legacyVault, /OK \(2 tests\)/, 'Actual Keystore legacy provenance and expired-trust migration');
+  console.log(legacyVault); assertInstrumentationSuite(legacyVault, ['org.opentriage.development.LegacyConnectionVaultTest'], 'Actual Keystore legacy provenance, expired-trust migration and committed-state reuse must pass');
   const startup = execFileSync(adb, adbShellArguments(nativeStartupArguments({serial})), {cwd: root, encoding: 'utf8', timeout: 600000});
   console.log(startup); assertNativeStartupInstrumentation(startup);
   await fontProfile.verifyForPid(/opentriage_startup_pid=(\d+)/.exec(startup)?.[1]);
@@ -87,7 +87,7 @@ try {
     if (entry === 'scan') run(adb, ['-s', serial, 'shell', 'pm', 'revoke', 'org.opentriage.development', 'android.permission.CAMERA']);
     const journey = entry === 'scan' ? 'ScanPairingJourneyTest' : 'PairingJourneyTest';
     const result = execFileSync(adb, adbShellArguments(['-s', serial, 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', `org.opentriage.development.${journey}`, '-e', 'artifactBase64', Buffer.from(JSON.stringify(artifact)).toString('base64'), '-e', 'wrongOrigin', fixtures.find(other => other.index !== fixture.index).origin, '-e', 'username', fixture.clinician.username, '-e', 'password', fixture.clinicianPassword, 'org.opentriage.development.test/androidx.test.runner.AndroidJUnitRunner']), { cwd: root, encoding: 'utf8', timeout: 600000 });
-    console.log(result); assert.match(result, /OK \(1 test\)/, `Fixture ${fixture.index}: Android journey must pass`);
+    console.log(result); assertInstrumentationSuite(result, [`org.opentriage.development.${journey}`], `Fixture ${fixture.index}: Android journey must pass`);
     const inventory = await api(fixture, ca, `admin/units/${fixture.unitId}/installations`, 'GET', undefined, { Cookie: cookie, 'x-organization-id': fixture.organizationId });
     assert.equal(inventory.status, 200); assert(inventory.body.items.some(item => item.name === 'Synthetic emulator ambulance'));
     assert.equal(inventory.body.items.length, beforeInventory.body.items.length + 1, 'A confirmed import/scan attempt creates exactly one installation');

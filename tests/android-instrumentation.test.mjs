@@ -6,7 +6,31 @@ import {mkdtemp, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn,spawnSync} from 'node:child_process';
-import {runInstrumentation,adbShellArguments} from '../scripts/android/instrumentation.mjs';
+import {runInstrumentation,adbShellArguments,instrumentationSuiteTests,assertInstrumentationSuite} from '../scripts/android/instrumentation.mjs';
+
+test('whole-class instrumentation follows added JUnit cases and rejects partial, failed or crashed results', () => {
+  const classes = ['fixture.ExampleTest'];
+  const source = count => `class ExampleTest { /* @Test public void comment() {} */ String text="@Test public void literal() {}"; ${Array.from({ length: count }, (_, index) => `@Test public void case${index}() {}`).join('\n')} }`;
+  for (const count of [1, 2, 3, 5]) {
+    const readSource = () => source(count);
+    assert.equal(instrumentationSuiteTests(classes, readSource).length, count);
+    const passed = `OK (${count} ${count === 1 ? 'test' : 'tests'})\nINSTRUMENTATION_CODE: -1\n`;
+    assert.doesNotThrow(() => assertInstrumentationSuite(passed, classes, undefined, readSource));
+    for (const invalid of [passed.replace(`(${count} `, `(${count + 1} `), passed.replace('CODE: -1', 'CODE: 0'),
+      `${passed}shortMsg=Process crashed.\n`, `${passed}FAILURES!!!\n`, `${passed}INSTRUMENTATION_STATUS_CODE: -3\n`]) {
+      assert.throws(() => assertInstrumentationSuite(invalid, classes, undefined, readSource));
+    }
+    if (count > 1) assert.throws(() => assertInstrumentationSuite(`OK (${count - 1} tests)\nINSTRUMENTATION_CODE: -1\n`, classes, undefined, readSource));
+  }
+});
+
+test('the legacy vault suite accepts all three real cases and rejects the former two-case result', () => {
+  const classes = ['org.opentriage.development.LegacyConnectionVaultTest'];
+  const methods = instrumentationSuiteTests(classes);
+  assert(methods.some(name => name.endsWith('#unchangedRequestsReuseCommittedStateAndPublicUiTrust')));
+  assert.doesNotThrow(() => assertInstrumentationSuite(`OK (${methods.length} tests)\nINSTRUMENTATION_CODE: -1\n`, classes));
+  assert.throws(() => assertInstrumentationSuite('OK (2 tests)\nINSTRUMENTATION_CODE: -1\n', classes));
+});
 
 test('an instrumented child can authenticate against a fixture hosted by its parent process',async()=>{
   let served=false;

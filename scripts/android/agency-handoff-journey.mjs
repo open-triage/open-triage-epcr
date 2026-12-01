@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {DataSource} from 'typeorm';
-import {runInstrumentation,adbShellArguments} from './instrumentation.mjs';
+import {runInstrumentation,adbShellArguments,assertInstrumentationSuite} from './instrumentation.mjs';
 import {startLiveInstrumentation} from './live-instrumentation.mjs';
 import {stopFixtureChild} from './fixture-processes.mjs';
 import {agencyRetainedSnapshotSql,verifyAgencySourceReturn} from './agency-return-evidence.mjs';
@@ -29,7 +29,7 @@ export async function runAgencyHandoffJourney({root,directory,fixture,adb,serial
   for(const [key,value]of Object.entries({phase,apiOrigin:fixture.origin,sourceAgency:fixture.organizationId,targetAgency,...extra}))args.push('-e',key,String(value));
   args.push('org.opentriage.development.test/androidx.test.runner.AndroidJUnitRunner');return args;
  };
- const instrument=async(phase,extra={})=>{let output;try{output=await runInstrumentation(adb,argumentsFor(phase,extra),{cwd:root});}catch{throw Error(`Actual agency ${phase} instrumentation failed`);}console.log(output);assert.match(output,/OK \(1 test\)/,`Actual agency ${phase}`);return output;};
+ const instrument=async(phase,extra={})=>{let output;try{output=await runInstrumentation(adb,argumentsFor(phase,extra),{cwd:root});}catch{throw Error(`Actual agency ${phase} instrumentation failed`);}console.log(output);assertInstrumentationSuite(output,['org.opentriage.development.AgencyHandoffJourneyTest'],`Actual agency ${phase}`);return output;};
  try{
   const [configuration]=await db.query('select form_version_id from app_identity.active_configuration_bundle where organization_id=$1',[fixture.organizationId]);
   if(!configuration)await seedReportFixture(root,fixture,run);
