@@ -1,5 +1,5 @@
 {
-  "mobile.avpu": "Level of responsiveness (AVPU)",
+  "mobile.avpu": "Level of responsiveness",
   "clinicalSelect.chooseValue": "Choose a value",
   "clinicalSelect.search": "Search {label}",
   "clinicalSelect.noMatches": "No matching values",

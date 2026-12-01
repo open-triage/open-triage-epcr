@@ -81,8 +81,6 @@ export function finalizeSyntheticVitals(document, configuration, createId, fallb
     const consciousness = generateAvpu ? 'A' : recordedWestConsciousness(avpu && (ordinary(avpu.values[0]) ?? null),
       timeAttributes[decisionSupportObservationAttribute('consciousness')]);
     if (consciousness) observations.consciousness = consciousness;
-    const confused = fields.confused && ordinary(values('confused')[0]);
-    if (saved && typeof confused === 'boolean') observations.confused = confused ? 'yes' : 'no';
     const localTime = decisionSupportMeasurementLocalTime(time.value, time.utcOffsetMinutes ?? 0);
     const findings = saved ? { criteria: values('criteria').map(ordinary), noWarningCriteria: ordinary(values('noWarningCriteria')[0]) === true }
       : { criteria: ['chest-pain.05'], noWarningCriteria: false };

@@ -434,7 +434,6 @@ const westDecisionSupport = {
     overrideColour: { ...westFixtureCoded("OverrideColour"), ...westOverrideField },
     categories: westFixtureCoded("Categories"),
     criteria: westFixtureCoded("Criteria"),
-    confused: { ...westFixtureCoded("Confused"), datatype: "boolean" },
     noWarningCriteria: { ...westFixtureCoded("NoWarningCriteria"), datatype: "boolean" },
     newsScale: { ...westFixtureCoded("NewsScale"), choices: Object.entries(westDefinition.assessment.elements.newsScale.values)
       .map(([code, scale]) => ({ code, label: scale.label.en })) },
@@ -790,15 +789,25 @@ test("Mobile WEST scores the selected NEWS scale and syncs only a complete integ
   await pulse.fill("70");
   await temperature.fill("37,9");
   await dialog.getByRole("combobox", { name: "Oxygen", exact: true }).selectOption("air");
-  const avpu = dialog.getByRole("combobox", { name: "Level of responsiveness (AVPU)", exact: true });
+  const avpu = dialog.getByRole("combobox", { name: "Level of responsiveness", exact: true });
+  const responsivenessBox = await avpu.boundingBox();
+  expect(responsivenessBox!.x).toBeCloseTo(scaleBox!.x);
+  expect(responsivenessBox!.width).toBeCloseTo(scaleBox!.width);
+  await page.setViewportSize({ width: 900, height: 800 });
+  const wideBoxes = await Promise.all([scale, oxygenPicker, avpu].map(control => control.boundingBox()));
+  for (const box of wideBoxes.slice(1)) {
+    expect(box!.y).toBeCloseTo(wideBoxes[0]!.y);
+    expect(Math.abs(box!.width - wideBoxes[0]!.width)).toBeLessThan(1);
+  }
+  await page.setViewportSize({ width: 320, height: 740 });
   expect(await avpu.locator("option").evaluateAll(options => options.map(option => option.getAttribute("value"))))
     .toEqual(["", "3326001", "3326003", "3326005", "3326007"]);
   await avpu.selectOption("3326001");
   await expect(output).toHaveText("0");
-  const confused = dialog.getByRole("combobox", { name: "Confused", exact: true });
-  await confused.selectOption("yes");
+  await expect(dialog.getByRole("combobox", { name: "Confused", exact: true })).toHaveCount(0);
+  await avpu.selectOption("3326003");
   await expect(output).toHaveText("3");
-  await confused.selectOption("no");
+  await avpu.selectOption("3326001");
   await expect(output).toHaveText("0");
   await expect(output).toHaveAccessibleName("NEWS2 total");
   await expect(result).toHaveText("Unassessed");
@@ -842,7 +851,6 @@ test("Mobile WEST scores the selected NEWS scale and syncs only a complete integ
   expect(group?.decisionSupportCalculation).toMatchObject({ status: "definitive", colour: "orange",
     physiology: { total: 5, colour: "orange", points: { oxygen: 2, spo2: 3 } } });
   expect(commands[0]!.occurrences).toEqual(expect.arrayContaining([
-    expect.objectContaining({ elementId: "west.opentriage.org.FixtureConfused", value: expect.objectContaining({ kind: "boolean", value: false }) }),
     expect.objectContaining({ elementId: "eVitals.26", value: expect.objectContaining({ kind: "coded", code: "3326001" }) }),
     expect.objectContaining({ elementId: "eVitals.10", value: expect.objectContaining({ kind: "integer", value: 70 }) }),
     expect.objectContaining({ groupInstanceId: group?.id, elementId: "west.opentriage.org.FixtureNewsScale",
@@ -884,7 +892,7 @@ test("Mobile WEST repeat vitals preview previous readings and only save confirme
   const override = dialog.getByRole("combobox", { name: "WEST override" });
   const systolic = dialog.getByRole("textbox", { name: /Systolic BP/ });
   const oxygen = dialog.getByRole("combobox", { name: "Oxygen", exact: true });
-  const consciousness = dialog.getByRole("combobox", { name: "Level of responsiveness (AVPU)", exact: true });
+  const consciousness = dialog.getByRole("combobox", { name: "Level of responsiveness", exact: true });
   await add.click();
   await scale.selectOption("copd");
   await systolic.fill("85");
@@ -967,9 +975,9 @@ test("Stationary keeps Vitals and saves ordinary WEST fields without finalizing 
   const scale = dialog.locator('[data-element-id="west.opentriage.org.FixtureNewsScale"]');
   await scale.getByRole("button", { name: "Add value" }).click();
   await scale.getByRole("combobox").selectOption("code:copd");
-  const confused = dialog.locator('[data-element-id="west.opentriage.org.FixtureConfused"]');
-  await confused.getByRole("button", { name: "Add value" }).click();
-  await confused.getByRole("combobox").selectOption("true");
+  const noWarning = dialog.locator('[data-element-id="west.opentriage.org.FixtureNoWarningCriteria"]');
+  await noWarning.getByRole("button", { name: "Add value" }).click();
+  await noWarning.getByRole("combobox").selectOption("true");
   const respiratoryRate = dialog.locator('[data-element-id="eVitals.14"] input').first();
   await respiratoryRate.fill("30");
   const synced = page.waitForRequest(`**/api/reports/${reportId}/draft-changes`);
@@ -979,7 +987,7 @@ test("Stationary keeps Vitals and saves ordinary WEST fields without finalizing 
   expect(command.groups.find(({ groupId }: { groupId: string }) => groupId === "eVitals.VitalGroup"))
     .not.toHaveProperty("decisionSupportCalculation");
   expect(command.occurrences).toContainEqual(expect.objectContaining({
-    elementId: "west.opentriage.org.FixtureConfused", value: expect.objectContaining({ kind: "boolean", value: true }),
+    elementId: "west.opentriage.org.FixtureNoWarningCriteria", value: expect.objectContaining({ kind: "boolean", value: true }),
   }));
   expect(command.occurrences).toContainEqual(expect.objectContaining({
     elementId: "west.opentriage.org.FixtureNewsScale", value: expect.objectContaining({ code: "copd" }),

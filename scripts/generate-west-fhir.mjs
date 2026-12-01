@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import {
   calculateDecisionSupportFindings, decisionSupportCriterionAvailable, decisionSupportFindingCategories,
   decisionSupportFindingResult, decisionSupportMeasurementLocalTime, decisionSupportPhysiology,
-  westConsciousnessForScore, effectiveDecisionSupportColour, isTriageColour, SWEDISH_PATIENT_IDENTIFIER_NAMESPACES,
+  effectiveDecisionSupportColour, isTriageColour, SWEDISH_PATIENT_IDENTIFIER_NAMESPACES,
 } from "@open-triage/contracts";
 import { shippedWestDefinition, westFhirMapping as map } from "../defines/decision_support/west-localization.mjs";
 
@@ -18,7 +18,7 @@ const profile = (name) => ({ profile: [`${map.canonical}/StructureDefinition/wes
 const coded = (system, code) => ({ coding: [{ system, code,
   ...(system === snomed ? { version: "http://snomed.info/sct/45991000052106" } : {}) }] });
 const quantity = (value, code) => ({ value, unit: { Cel: "°C", "mm[Hg]": "mmHg" }[code] ?? code, system: ucum, code });
-const acvpu = { A: "248234008", C: "130987000", V: "300202002", P: "450847001", U: "422768004" };
+const avpu = { A: "248234008", V: "300202002", P: "450847001", U: "422768004" };
 const scoreCodes = {
   respiratoryRate: "1104301000000104", spo2: "1104311000000102", oxygen: "1104331000000105",
   systolic: "1104341000000101", heartRate: "1104351000000103", consciousness: "1104361000000100",
@@ -52,7 +52,7 @@ export function buildWestFhirBundle(source, patient, { includeIncomplete = false
   const ref = resource => ({ reference: baseUrl.href.replace(/\/?$/, "/") + resource.resourceType + "/" + resource.id });
   assert.equal(source.definitionKey, definition.key);
   // These revisions share the same WEST-A exchange profiles.
-  assert.ok(["1.0.0-draft.5", "1.0.0-draft.6", "1.0.0-draft.7"].includes(source.definitionVersion), "Unsupported WEST definition version");
+  assert.ok(["1.0.0-draft.5", "1.0.0-draft.6", "1.0.0-draft.7", definition.version].includes(source.definitionVersion), "Unsupported WEST definition version");
   assert.ok(Object.hasOwn(definition.assessment.elements.newsScale.values, source.scale), "Unknown WEST scale");
   assert.ok((includeIncomplete && !source.primaryCategory) || Object.hasOwn(map.complaint, source.primaryCategory), "An explicit primary WEST complaint is required");
   assert.match(source.measurementId, /^[A-Za-z0-9.-]{1,44}$/);
@@ -64,9 +64,9 @@ export function buildWestFhirBundle(source, patient, { includeIncomplete = false
   const findings = decisionSupportFindingResult(definition, source.findings, localTime);
   assert.ok(findings.valid, "Invalid WEST findings");
   const { oxygen } = source.observations;
-  const consciousness = westConsciousnessForScore(source.observations);
+  const consciousness = source.observations.consciousness;
   assert.ok(oxygen == null || definition.inputs.oxygen.values.includes(oxygen), "Invalid oxygen status");
-  assert.ok(consciousness == null || Object.hasOwn(acvpu, consciousness), "Invalid ACVPU code");
+  assert.ok(consciousness == null || Object.hasOwn(avpu, consciousness), "Invalid AVPU code");
   const physiology = decisionSupportPhysiology(definition, source.scale, source.measurements, source.observations);
   const calculated = calculateDecisionSupportFindings(definition, findings, physiology);
   if (source.savedCalculation) assert.deepEqual(calculated, source.savedCalculation,
@@ -120,8 +120,8 @@ export function buildWestFhirBundle(source, patient, { includeIncomplete = false
     }, `Blood pressure: ${pressures[0] ?? "unknown"}/${pressures[1] ?? "unknown"} mmHg`);
   }
   if (consciousness) observation("consciousness", "exam", coded(snomed, "1104441000000107"), {
-    valueCodeableConcept: coded(snomed, acvpu[consciousness]),
-  }, `Consciousness (ACVPU): ${consciousness}`);
+    valueCodeableConcept: coded(snomed, avpu[consciousness]),
+  }, `Consciousness (AVPU): ${consciousness}`);
   const flow = source.oxygenFlowLPerMinute;
   assert.ok(flow == null || (Number.isFinite(flow) && ((oxygen === "air" && flow === 0) ||
     (oxygen === "supplemental" && flow > 0))), "Oxygen flow conflicts with the recorded oxygen status");

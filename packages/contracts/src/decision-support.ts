@@ -12,15 +12,9 @@ export function avpuResponse(code: unknown): string | undefined {
   return Object.keys(AVPU_CODES).find(response => AVPU_CODES[response] === code);
 }
 
-/** The five-choice historical scale recorded confusion independently of a NEMSIS AVPU value. */
+/** Prefer the coded measurement, falling back to an older recorded AVPU letter. */
 export function recordedWestConsciousness(avpuCode: string | null | undefined, legacy: string | undefined) {
-  if (legacy === "C" || avpuCode === undefined) return legacy;
-  return avpuResponse(avpuCode);
-}
-
-export function westConsciousnessForScore(observations: Readonly<Record<string, string>>) {
-  const response = observations.consciousness;
-  return observations.confused === "yes" && (!response || response === "A") ? "C" : response;
+  return avpuCode === undefined && legacy && Object.hasOwn(AVPU_CODES, legacy) ? legacy : avpuResponse(avpuCode);
 }
 
 export type DecisionSupportSystemKey = typeof WEST_A_DECISION_SUPPORT_KEY;
@@ -92,7 +86,6 @@ export interface DecisionSupportDefinition {
       categories: { kind: "custom"; multiple: true };
       criteria: { kind: "custom"; multiple: true; filterOptionsBy: "categories";
         noneOption: { code: string; label: LocalizedLabel; scope: "category"; exclusiveWithinCategory: true } };
-      confused?: { kind: "custom"; type: "explicitBoolean" };
       noWarningCriteria: { kind: "custom"; type: "explicitBoolean" };
       newsScale: { kind: "custom"; defaultValue: string; label: LocalizedLabel;
         values: Record<string, DecisionSupportScale> };
@@ -128,7 +121,7 @@ export type DecisionSupportCatalogElement = CatalogDraftCustomElement & {
 
 export interface ClinicalDecisionSupportConfiguration {
   definition: DecisionSupportDefinition;
-  fields: Record<Exclude<DecisionSupportFieldName, "confused">, DecisionSupportCatalogElement> & { confused?: DecisionSupportCatalogElement };
+  fields: Record<DecisionSupportFieldName, DecisionSupportCatalogElement>;
 }
 
 export function decisionSupportPickerCategories(categories: readonly DecisionSupportCategory[]): DecisionSupportCategory[] {
@@ -327,7 +320,7 @@ export function decisionSupportPhysiology(
     const table = definition.scoreTables[tableKey];
     if (!input || !table) continue;
     if ("pointsByValue" in table) {
-      const choice = key === "consciousness" ? westConsciousnessForScore(observations) : observations[key];
+      const choice = key === "consciousness" ? recordedWestConsciousness(undefined, observations.consciousness) : observations[key];
       const score = choice !== undefined && "values" in input && input.values.includes(choice) ? table.pointsByValue[choice] : undefined;
       if (score !== undefined) points[key] = score;
       continue;

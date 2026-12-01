@@ -39,9 +39,7 @@ test("export preserves oxygen and negative finding scope, partial scores and man
   const copd = make({ scale: "copd", observations: { oxygen: "supplemental", consciousness: "A" } });
   assert.equal(profile(copd, "supplemental-oxygen"), undefined);
   assert.ok(profile(copd, "news2-observation").component.some(item => item.code.coding[0].code === "1104321000000108"));
-  const confused = make({ observations: { ...source.observations, consciousness: "A", confused: "yes" } });
-  assert.ok(confused.entry.some(({ resource }) => resource.valueCodeableConcept?.coding[0]?.code === "130987000"));
-  assert.equal(profile(confused, "news2-observation").valueInteger, profile(example, "news2-observation").valueInteger + 3);
+  assert.throws(() => make({ observations: { ...source.observations, consciousness: "C" } }), /Invalid AVPU code/);
   const partial = make({ measurements: {}, observations: {} });
   assert.equal(profile(partial, "news2-observation"), undefined);
   assert.match(profile(partial, "triage-observation").note[0].text, /Provisional/);

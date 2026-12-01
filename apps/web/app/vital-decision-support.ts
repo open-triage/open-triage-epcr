@@ -73,6 +73,11 @@ export function withVitalMeasurementOffset(instance: EncounterGroupInstance, tim
     ? { ...element, values: [{ ...time, utcOffsetMinutes: minutes }, ...element.values.slice(1)] } : element) };
 }
 
+function explicitInput(definition: ClinicalDecisionSupportConfiguration["definition"], key: string) {
+  const input = definition.inputs[key];
+  return input && "values" in input;
+}
+
 export function vitalDecisionSupport(
   instance: EncounterGroupInstance | undefined,
   configuration: ClinicalDecisionSupportConfiguration,
@@ -90,13 +95,12 @@ export function vitalDecisionSupport(
   const negative = values("noWarningCriteria")[0];
   const scale = values("newsScale")[0];
   const observationPrefix = decisionSupportObservationAttribute("");
-  const observations = Object.fromEntries(Object.entries(measurement(instance)?.attributes ?? {}).flatMap(([key, value]) =>
-    key.startsWith(observationPrefix) && key !== legacyPulseAttribute && typeof value === "string"
-      ? [[key.slice(observationPrefix.length), value]] : []));
+  const observations = Object.fromEntries(Object.entries(measurement(instance)?.attributes ?? {}).flatMap(([key, value]) => {
+    const input = key.slice(observationPrefix.length);
+    return key.startsWith(observationPrefix) && explicitInput(configuration.definition, input) && typeof value === "string"
+      ? [[input, value]] : [];
+  }));
   const response = recordedWestConsciousness(avpu?.kind === "coded" ? avpu.code : avpu && null, observations.consciousness);
-  delete observations.confused;
-  const confused = values("confused")[0];
-  if (confused?.kind === "scalar" && typeof confused.value === "boolean") observations.confused = confused.value ? "yes" : "no";
   if (response) observations.consciousness = response;
   else delete observations.consciousness;
   return {
@@ -129,10 +133,11 @@ export function withVitalDecisionSupport(
   assessment: DraftDecisionSupportAssessment,
 ): EncounterGroupInstance {
   const { definition, fields } = configuration;
-  const managed = [fields.overrideColour, fields.categories, fields.criteria, fields.noWarningCriteria, fields.newsScale, fields.physiologyScore, ...(fields.confused ? [fields.confused] : [])].map(decisionSupportElementKey);
+  const managed = [fields.overrideColour, fields.categories, fields.criteria, fields.noWarningCriteria, fields.newsScale, fields.physiologyScore].map(decisionSupportElementKey);
   const observationPrefix = decisionSupportObservationAttribute("");
   const observationAttributes = Object.fromEntries(Object.entries(assessment.observations ?? {})
-    .filter(([key, value]) => key !== "pulse" && key !== "confused" && (key !== "consciousness" || value === "C") && value !== "").map(([key, value]) => [decisionSupportObservationAttribute(key), value]));
+    .filter(([key, value]) => key !== "consciousness" && explicitInput(definition, key) && value !== "")
+    .map(([key, value]) => [decisionSupportObservationAttribute(key), value]));
   const elements = instance.elements.filter(({ id }) => !managed.includes(id)).map((element) => element.id !== "eVitals.01" ? element : ({
     ...element,
     values: element.values.map((value, index) => index > 0 ? value : {
@@ -158,16 +163,7 @@ export function withVitalDecisionSupport(
   } else if (consciousness === "" && avpuIndex !== -1) {
     elements.splice(avpuIndex, 1);
   }
-  const confused = assessment.observations?.confused;
-  if (fields.confused && (confused === "yes" || confused === "no")) {
-    const key = decisionSupportElementKey(fields.confused);
-    const previous = instance.elements.find(element => element.id === key)?.values[0];
-    const value = confused === "yes";
-    elements.push({ id: key, values: [previous?.kind === "scalar" && previous.value === value ? previous : {
-      kind: "scalar", value, occurrenceId: previous?.occurrenceId ?? `${instance.instanceId}:confused`,
-    }] });
-  }
-  function writeCodes(field: Exclude<keyof typeof fields, "confused">, codes: readonly string[], attributes?: EncounterElement["values"][number]["attributes"]) {
+  function writeCodes(field: keyof typeof fields, codes: readonly string[], attributes?: EncounterElement["values"][number]["attributes"]) {
     if (!codes.length) return;
     const configured = fields[field];
     if (configured.datatype !== "coded") throw new Error(`Invalid decision support field: ${field}`);

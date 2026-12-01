@@ -1577,6 +1577,9 @@ a.button-link { display: inline-flex; align-items: center; justify-content: cent
 .vital-west-documented > li + li { margin-top: 6px; }
 .vital-west-documented li li { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; }
 .vital-west-documented li li button { padding: 0; }
+@media (min-width: 641px) {
+  .vital-decision-support-scoring { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .vital-decision-support-scoring .vital-field label { display: block; }
 .vital-decision-support-total {
   grid-column: 1 / -1;

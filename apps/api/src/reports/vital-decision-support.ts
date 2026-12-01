@@ -127,7 +127,6 @@ export async function assertFinalizedVitalDecisions(
     if (occurrence.groupInstanceId && measurementElements.has(occurrence.elementId)) affected.add(occurrence.groupInstanceId);
   }
   if (!affected.size && !changesByGroup.size) return;
-  const confusedKey = fields.confused && decisionSupportElementKey(fields.confused);
   const keys = {
     override: decisionSupportElementKey(fields.overrideColour),
     categories: decisionSupportElementKey(fields.categories),
@@ -185,7 +184,7 @@ export async function assertFinalizedVitalDecisions(
         and value.element_id = any($4::text[]) and value.tombstoned_at is null
     ) inputs on true
     where vital.report_id = $1 and vital.id in (select id from vital_roots) and vital.tombstoned_at is null
-  `, [report.id, [...affected], [...changesByGroup], [...Object.values(keys), ...(confusedKey ? [confusedKey] : []), AVPU_ELEMENT, ...measurementKeys], definition.assessment.group]);
+  `, [report.id, [...affected], [...changesByGroup], [...Object.values(keys), AVPU_ELEMENT, ...measurementKeys], definition.assessment.group]);
   for (const row of rows) {
     const { decision_support_calculation: calculation, inputs } = row;
     const inputCodes = (elementKey: string) => inputs.filter(({ elementId }) => elementId === elementKey).map(({ code }) => code);
@@ -221,9 +220,6 @@ export async function assertFinalizedVitalDecisions(
     const observationPrefix = decisionSupportObservationAttribute("");
     const observations = Object.fromEntries(Object.entries(row.recorded_attributes ?? {}).flatMap(([key, value]) =>
       key.startsWith(observationPrefix) && typeof value === "string" ? [[key.slice(observationPrefix.length), value]] : []));
-    delete observations.confused;
-    const confused = inputs.find(({ elementId }) => elementId === confusedKey)?.boolean;
-    if (typeof confused === "boolean") observations.confused = confused ? "yes" : "no";
     const avpu = inputs.find(({ elementId }) => elementId === AVPU_ELEMENT);
     if (avpu) {
       const response = recordedWestConsciousness(avpu.code, observations.consciousness);

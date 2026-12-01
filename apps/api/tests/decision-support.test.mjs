@@ -39,6 +39,8 @@ test("catalog codes match the adult picker and field identities survive new vers
   assert.equal(reloaded.criteria.choices[0].label, definition.categories[0].criteria[0].text);
   assert.notEqual(decisionSupportCatalogFields(definition, "another-agency").criteria.id, fields.criteria.id);
   assert.ok(Object.values(fields).every((field) => field.correlatesTo === "eVitals.VitalGroup"));
+  assert.deepEqual(definition.inputs.consciousness.values, ["A", "V", "P", "U"]);
+  assert.ok(!Object.hasOwn(fields, "confused"));
   assert.ok(fields.physiologyScore.readOnly);
   assert.ok(fields.physiologyScore.integer);
   assert.equal(fields.noWarningCriteria.datatype, "boolean");
@@ -129,7 +131,7 @@ test("WEST uses the configured default and preserves zero only for complete meas
   assert.equal(evaluate("standard", { ...normal, "eVitals.24": "37,9" }).total, 0);
   assert.equal(evaluate("standard", { ...normal, "eVitals.24": "37.91" }).total, null);
   assert.equal(evaluate("standard", normal, { oxygen: "air" }).total, null);
-  assert.equal(evaluate("standard", normal, { ...observations, consciousness: "C" }).points.consciousness, 3);
+  assert.equal(evaluate("standard", normal, { ...observations, consciousness: "C" }).points.consciousness, undefined);
   assert.equal(evaluate("standard", normal, { ...observations, pulse: "39" }).points.heartRate, 0);
   assert.equal(evaluate("standard", { ...normal, "eVitals.10": "" }, { ...observations, pulse: "39" }).points.heartRate, undefined);
   assert.equal(evaluate("standard", { ...normal, "eVitals.10": 39 }).points.heartRate, 3);

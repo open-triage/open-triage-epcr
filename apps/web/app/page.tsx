@@ -23,7 +23,7 @@ import { MedicationDialog } from "../components/medication-dialog";
 import { resolveCatalogElementText } from "./catalog-localization";
 import { provisionalVitalProps } from "../components/provisional-vital";
 import { VitalDecisionSupport } from "../components/vital-decision-support";
-import { VitalDecisionSupportScale, VitalDecisionSupportObservations } from "../components/vital-decision-support-scoring";
+import { VitalDecisionSupportScale } from "../components/vital-decision-support-scoring";
 import { VitalDecisionSupportFindings } from "../components/vital-decision-support-findings";
 import { VitalField as VitalEditorField, vitalPointsLabel } from "../components/vital-field";
 import { decisionSupportScale, effectiveDecisionSupportColour, EMPTY_DECISION_SUPPORT_FINDINGS } from "@open-triage/contracts";
@@ -1367,9 +1367,6 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
               onScale={(value) => dispatch({ type: "vitals-scale-changed", value })}
               onObservation={(key, value) => dispatch({ type: "vitals-observation-changed", key, value })} />}
             <div className="vital-grid">
-              {decisionSupport && <VitalDecisionSupportObservations confusedField={decisionSupport.fields.confused} definition={decisionSupport.definition} assessment={newsPreview} suggestions={suggestions} language={language}
-                points={westPoints ?? {}}
-                onObservation={(key, value) => dispatch({ type: "vitals-observation-changed", key, value })} />}
               {decisionSupport && additionalVitalInputs(decisionSupport, bundledEncounterDefinition).map((input) =>
                 <VitalEditorField key={input.element} id={`vital-${input.element}`}
                   label={catalogText(input.element, "label") ?? t(`mobile.westObservation.${input.key}`)} unit={input.unit}

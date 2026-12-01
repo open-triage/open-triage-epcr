@@ -1,5 +1,5 @@
 import { provisionalVitalProps } from "./provisional-vital";
-import { AVPU_CODES, avpuResponse, decisionSupportExplicitInputs, decisionSupportScale, type DecisionSupportDefinition, type DecisionSupportCatalogElement,
+import { AVPU_CODES, avpuResponse, decisionSupportExplicitInputs, decisionSupportScale, type DecisionSupportDefinition,
   type DraftDecisionSupportAssessment } from "@open-triage/contracts";
 import { resolveMessage } from "../app/localization";
 import { useId } from "react";
@@ -27,7 +27,6 @@ export function VitalDecisionSupportScale({ definition, assessment, language, su
     return input && suggestions["element" in input ? input.element : key];
   });
   const scoreLabel = resolveMessage(language, provisionalScore ? "mobile.provisionalScore" : "mobile.westScoreTotal", { scale: scale.scoreName });
-  const oxygen = decisionSupportExplicitInputs(definition, scaleKey).find(({ key }) => key === "oxygen");
   return <div className="vital-decision-support-controls vital-decision-support-scoring">
     {(score != null || showPendingScore) && <div className="vital-decision-support-total">
       <span id={`${id}-score-label`}>{scoreLabel}</span>
@@ -46,37 +45,10 @@ export function VitalDecisionSupportScale({ definition, assessment, language, su
         })}
       </select>}
     </VitalField>
-    {oxygen && <VitalDecisionSupportObservation input={oxygen.key} suggestion={suggestions.oxygen} values={oxygen.values} value={assessment.observations?.oxygen ?? ""}
-      language={language} points={showPendingScore ? physiology?.points.oxygen ?? null : undefined}
-      onObservation={onObservation} />}
-  </div>;
-}
-
-export function VitalDecisionSupportObservations({ definition, confusedField, assessment, language, suggestions = {}, points, onObservation }: {
-  readonly definition: DecisionSupportDefinition;
-  readonly assessment: DraftDecisionSupportAssessment;
-  readonly suggestions?: Readonly<Record<string, string>>;
-  readonly language: string;
-  readonly confusedField?: DecisionSupportCatalogElement;
-  readonly points?: Readonly<Record<string, number>>;
-  readonly onObservation: (key: string, value: string) => void;
-}) {
-  const id = useId();
-  const locale = language === "sv" ? confusedField?.localization?.sv : undefined;
-  const scale = decisionSupportScale(definition, assessment.scale);
-  return <>
-    {decisionSupportExplicitInputs(definition, scale).filter(({ key }) => key !== "oxygen").map(({ key, values }) =>
+    {decisionSupportExplicitInputs(definition, scaleKey).map(({ key, values }) =>
       <VitalDecisionSupportObservation key={key} input={key} suggestion={suggestions[key]} values={values} value={assessment.observations?.[key] ?? ""}
-        language={language} points={points ? points[key] ?? null : undefined} onObservation={onObservation} />)}
-    {confusedField && <VitalField id={id} label={locale?.label || confusedField.title} help={locale?.description || confusedField.definition}>
-      {describedBy => <select id={id} aria-describedby={describedBy} value={assessment.observations?.confused ?? ""}
-        onChange={event => onObservation("confused", event.target.value)}>
-        <option value="">{resolveMessage(language, "mobile.westObservationUnset")}</option>
-        <option value="yes">{resolveMessage(language, "review.yes")}</option>
-        <option value="no">{resolveMessage(language, "review.no")}</option>
-      </select>}
-    </VitalField>}
-  </>;
+        language={language} points={showPendingScore ? physiology?.points[key] ?? null : undefined} onObservation={onObservation} />)}
+  </div>;
 }
 
 function VitalDecisionSupportObservation({ input, suggestion, values, value, language, points, onObservation }: {
@@ -97,7 +69,6 @@ function VitalDecisionSupportObservation({ input, suggestion, values, value, lan
       aria-describedby={describedBy} value={avpu ? AVPU_CODES[selected] ?? selected : selected}
       onChange={(event) => onObservation(input, avpu ? avpuResponse(event.target.value) ?? "" : event.target.value)}>
       <option value="">{t("mobile.westObservationUnset")}</option>
-      {avpu && selected === "C" && <option value="C" disabled>{t("mobile.westObservation.consciousness.C")}</option>}
       {(avpu ? Object.keys(AVPU_CODES) : values).map(option => <option key={option} value={avpu ? AVPU_CODES[option] : option}>
         {t(`mobile.westObservation.${input}.${option}`)}</option>)}
     </select>}

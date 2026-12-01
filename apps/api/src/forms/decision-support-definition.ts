@@ -133,10 +133,6 @@ export function validateDecisionSupportDefinition(value: unknown): DecisionSuppo
   const scaleSelector = object(elements.newsScale, "NEWS scale");
   const scoreField = object(elements.physiologyScore, "Physiology score");
   const noWarnings = object(elements.noWarningCriteria, "No warning criteria");
-  if (elements.confused !== undefined) {
-    const confused = object(elements.confused, "Confused");
-    requireRule(confused.kind === "custom" && confused.type === "explicitBoolean", "Invalid Confused field");
-  }
   const override = object(elements.overrideColour, "Override colour");
   requireRule(categories.kind === "custom" && categories.multiple === true && criteria.kind === "custom"
     && criteria.multiple === true && criteria.filterOptionsBy === "categories" && negative.scope === "category"
