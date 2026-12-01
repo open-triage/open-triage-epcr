@@ -229,8 +229,10 @@ export function PhotoNoteDialog({
       stream.current?.getTracks().forEach((track) => track.stop());
       const capturedAt = new Date().toISOString();
       const capturedUtcOffsetMinutes = -new Date().getTimezoneOffset();
-      await stageProtectedPhotoPreview(reportId, { sourceBase64: await blobBase64(blob), contentType: "image/png",
-        capturedAt, capturedUtcOffsetMinutes, quarterTurns: cameraQuarterTurns, caption });
+      if (protectedStorageActive(reportId)) {
+        await stageProtectedPhotoPreview(reportId, { sourceBase64: await blobBase64(blob), contentType: "image/png",
+          capturedAt, capturedUtcOffsetMinutes, quarterTurns: cameraQuarterTurns, caption });
+      }
       if (!mounted.current || generation !== cameraGeneration.current) return;
       setCapture({ blob, previewUrl: URL.createObjectURL(blob), quarterTurns: cameraQuarterTurns, capturedAt, capturedUtcOffsetMinutes });
       setMode("preview");
@@ -293,7 +295,6 @@ export function PhotoNoteDialog({
             byteSize: canonical.blob.size, sha256: canonical.sha256, width: canonical.width, height: canonical.height,
           };
           await stageProtectedPhoto(reportId, { note: localNote, command });
-          await removeProtectedPhotoPreview(reportId);
           onQueued(localNote);
         } else {
           const response = await createReportPhotoNote(csrfToken, reportId, command);

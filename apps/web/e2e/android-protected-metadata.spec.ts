@@ -3,15 +3,23 @@ import { build } from 'esbuild';
 import path from 'node:path';
 
 type State = { revision: number; sha256: string; deadline: string; plaintext: boolean };
-type Harness = { prepare: () => Promise<boolean>; report: (value: string) => Promise<void>; audio: () => Promise<void>;
+type Harness = { photoPreview: (capturedAt: string) => Promise<void>; savePhoto: (capturedAt: string) => Promise<void>;
+  photoState: () => { preview: string | null; noteIds: string[] }; prepare: () => Promise<boolean>; report: (value: string) => Promise<void>; audio: () => Promise<void>;
   pause: () => void; resume: () => void; active: () => boolean; record: () => Promise<State>; change: () => Promise<boolean>; hold: () => Promise<void> };
 
 async function harness(page: Page, { holdReceipt = false, holdCheckpoint = false, denyReceipt = false } = {}) {
   const bundle = await build({ bundle: true, write: false, format: 'iife', platform: 'browser', define: { 'process.env': JSON.stringify({ NEXT_PUBLIC_API_URL: 'same-origin' }) }, stdin: { resolveDir: path.resolve(__dirname, '..'), loader: 'ts', contents: `
     import {prepareProtectedReport,updateProtectedReport,flushProtectedReport,holdProtectedReportForCompletion,startProtectedAudioPreview,stageProtectedAudioChunk,protectedStorageActive,lockProtectedClinicalStorage} from './app/protected-clinical-storage';
+    import {stageProtectedPhotoPreview, stageProtectedPhoto, protectedPhotoPreview, protectedPhotoEntries} from './app/protected-clinical-storage';
     import {setNativeForeground} from './app/application-foreground';
     const reportId='synthetic-metadata';
-    window.metadata={hold:async()=>{const release=await holdProtectedReportForCompletion(reportId);release()},prepare:()=>prepareProtectedReport('synthetic-csrf',reportId),report:async value=>{updateProtectedReport(reportId,{value});await flushProtectedReport(reportId)},audio:async()=>{await startProtectedAudioPreview(reportId,{captureId:crypto.randomUUID(),recorderContentType:'audio/webm',sourceContentType:'audio/webm',capturedAt:new Date().toISOString(),capturedUtcOffsetMinutes:0,durationMilliseconds:0,caption:'',interrupted:true,complete:false});await stageProtectedAudioChunk(reportId,{sequence:0,sourceBase64:btoa('SYNTHETIC-PRIVATE-AUDIO')},1000)},pause:()=>setNativeForeground(false),resume:()=>setNativeForeground(true),active:()=>protectedStorageActive(reportId),change:async()=>{await lockProtectedClinicalStorage();return prepareProtectedReport('replacement-csrf',reportId)},record:()=>new Promise((resolve,reject)=>{const open=indexedDB.open('open-triage-protected-clinical-v1');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,transaction=db.transaction('encrypted-reports','readonly'),request=transaction.objectStore('encrypted-reports').getAll();request.onsuccess=async()=>{const record=request.result[0];if(!record){resolve(null);return}const hash=await crypto.subtle.digest('SHA-256',record.ciphertext);resolve({revision:record.ciphertextRevision,sha256:[...new Uint8Array(hash)].map(byte=>byte.toString(16).padStart(2,'0')).join(''),deadline:record.recoveryDeadline,plaintext:new TextDecoder().decode(record.ciphertext).includes('SYNTHETIC-PRIVATE')})};transaction.oncomplete=()=>db.close();}})};
+    window.metadata={
+      photoPreview: capturedAt => stageProtectedPhotoPreview(reportId, {capturedAt, capturedUtcOffsetMinutes:0,
+        sourceBase64:btoa('SYNTHETIC-PRIVATE-PREVIEW'), contentType:'image/png', quarterTurns:0, caption:''}),
+      savePhoto: capturedAt => stageProtectedPhoto(reportId, {note:{id:'photo', reportId, capturedAt, persistenceState:'saved-on-device'},
+        command:{noteId:'photo', capturedAt, canonicalBase64:btoa('SYNTHETIC-PRIVATE-PHOTO')}}),
+      photoState: () => ({preview:protectedPhotoPreview(reportId)?.capturedAt ?? null, noteIds:protectedPhotoEntries(reportId).map(entry => entry.note.id)}),
+      hold:async()=>{const release=await holdProtectedReportForCompletion(reportId);release()},prepare:()=>prepareProtectedReport('synthetic-csrf',reportId),report:async value=>{updateProtectedReport(reportId,{value});await flushProtectedReport(reportId)},audio:async()=>{await startProtectedAudioPreview(reportId,{captureId:crypto.randomUUID(),recorderContentType:'audio/webm',sourceContentType:'audio/webm',capturedAt:new Date().toISOString(),capturedUtcOffsetMinutes:0,durationMilliseconds:0,caption:'',interrupted:true,complete:false});await stageProtectedAudioChunk(reportId,{sequence:0,sourceBase64:btoa('SYNTHETIC-PRIVATE-AUDIO')},1000)},pause:()=>setNativeForeground(false),resume:()=>setNativeForeground(true),active:()=>protectedStorageActive(reportId),change:async()=>{await lockProtectedClinicalStorage();return prepareProtectedReport('replacement-csrf',reportId)},record:()=>new Promise((resolve,reject)=>{const open=indexedDB.open('open-triage-protected-clinical-v1');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,transaction=db.transaction('encrypted-reports','readonly'),request=transaction.objectStore('encrypted-reports').getAll();request.onsuccess=async()=>{const record=request.result[0];if(!record){resolve(null);return}const hash=await crypto.subtle.digest('SHA-256',record.ciphertext);resolve({revision:record.ciphertextRevision,sha256:[...new Uint8Array(hash)].map(byte=>byte.toString(16).padStart(2,'0')).join(''),deadline:record.recoveryDeadline,plaintext:new TextDecoder().decode(record.ciphertext).includes('SYNTHETIC-PRIVATE')})};transaction.oncomplete=()=>db.close();}})};
     ` } });
   await page.route('**/__protected-metadata', route => route.fulfill({contentType:'text/html',body:`<html><body><script>${bundle.outputFiles[0]!.text}</script></body></html>`}));
   const calls = { receipt: [] as Array<{ciphertextRevision:number;ciphertextSha256:string;recoveryHandle:string;csrf:string}>, checkpoint: [] as Array<{ciphertextRevision:number;ciphertextSha256:string;recoveryHandle:string}> };
@@ -138,4 +146,25 @@ test('completion cannot pass a deferred receipt while paused, and a failed hold 
   await page.evaluate(async()=>{const h=(window as unknown as {metadata:Harness}).metadata;h.resume();await h.hold();});
   expect(calls.receipt).toHaveLength(1);expect(calls.checkpoint).toHaveLength(1);
   expect(calls.receipt[0]).toMatchObject({ciphertextRevision:before.revision,ciphertextSha256:before.sha256});
+});
+
+test('saving a photo consumes its own preview in one encrypted revision', async ({page}) => {
+  await harness(page);
+  const result = await page.evaluate(async () => {
+    const h = (window as unknown as { metadata: Harness }).metadata;
+    h.pause();
+    const capturedAt = "2026-12-01T10:00:00Z";
+    await h.photoPreview(capturedAt);
+    const before = await h.record();
+    await h.savePhoto(capturedAt);
+    const after = await h.record();
+    const saved = h.photoState();
+    const nextCapture = "2026-12-01T10:01:00Z";
+    await h.photoPreview(nextCapture);
+    await h.savePhoto(capturedAt);
+    return { revisions: after.revision - before.revision, saved, newerPreview: h.photoState().preview };
+  });
+  expect(result.revisions).toBe(1);
+  expect(result.saved).toEqual({ preview: null, noteIds: ["photo"] });
+  expect(result.newerPreview).toBe("2026-12-01T10:01:00Z");
 });

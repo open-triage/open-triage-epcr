@@ -10,6 +10,12 @@ test.beforeEach(async ({ page }) => {
     contentType: "application/json",
     body: JSON.stringify(demoOpenAssignment),
   }));
+  // Keep the synthetic encounter open while its background readers poll.
+  await page.route("**/api/reports/*/active", route => route.fulfill({ json: {
+    reportId: demoOpenAssignment.report.id, reportRevision: demoOpenAssignment.report.revision,
+    dispatchRevision: 0, document: demoOpenAssignment.report.document, dispatchConflicts: [], dispatchCancellation: null,
+  } }));
+  await page.route("**/api/reports/*/signing-status", route => route.fulfill({ json: { status: "draft" } }));
   await page.goto("/");
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();

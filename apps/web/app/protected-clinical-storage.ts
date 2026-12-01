@@ -431,9 +431,12 @@ export async function stageProtectedPhoto(reportId: string, entry: ProtectedPhot
   if (!context || !offlineEditingAvailable(protectedStorageStatus(reportId).mode)) {
     throw new Error("Protected storage is unavailable for this photo.");
   }
-  context.payload = { ...context.payload, photoQueue: [
-    ...(context.payload.photoQueue ?? []).filter(({ note }) => note.id !== entry.note.id), entry,
-  ] };
+  const { photoPreview, ...payload } = context.payload;
+  context.payload = {
+    ...payload,
+    ...(photoPreview && photoPreview.capturedAt !== entry.command.capturedAt ? { photoPreview } : {}),
+    photoQueue: [...(payload.photoQueue ?? []).filter(({ note }) => note.id !== entry.note.id), entry],
+  };
   queuePersist(reportId);
   await context.writer.flush();
   publishPhotos(reportId);
