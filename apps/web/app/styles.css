@@ -883,17 +883,28 @@ button.timeline-event-button {
 .stationary-repeating-group .section-heading { align-items: end; }
 .stationary-repeating-group .section-heading p { margin: 0.25rem 0 0; }
 .stationary-group-add-controls { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.stationary-row-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.3rem; }
+.stationary-row-actions { display: flex; width: max-content; flex-wrap: nowrap; align-items: center; gap: 0.3rem; }
 .stationary-group-add-controls label { display: grid; gap: 0.2rem; }
 .stationary-table-scroll { max-width: 100%; overflow-x: auto; }
 .stationary-repeating-group table { border-collapse: collapse; min-width: 42rem; width: 100%; }
 .stationary-repeating-group th, .stationary-repeating-group td { border-bottom: 1px solid var(--border, #d9dee7); padding: 0.65rem; text-align: left; vertical-align: top; }
-.stationary-repeating-group tr.stationary-validation-state.warning > td { background: #fff5c7; }
-.stationary-repeating-group tr.stationary-validation-state.error > td { background: #fff0ee; }
+.stationary-repeating-group > .stationary-table-scroll,
+.stationary-table-scroll > table,
+.stationary-table-scroll > table > :is(thead, tbody),
+:where(.stationary-table-scroll > table > :is(thead, tbody)) > tr,
+.stationary-repeating-group tr.stationary-validation-state > td { background-color: inherit; }
 .stationary-etco2-type { display: grid; gap: 5px; margin: 8px 0 0; font-weight: 650; }
 .stationary-etco2-type select { min-height: 44px; border: 1px solid #87928a; border-radius: 6px; padding: 0 10px; background: #fff; font: inherit; font-size: var(--text-control); }
 .stationary-repeating-group td > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-.stationary-table-actions { width: 76px; white-space: nowrap; }
+.stationary-table-actions {
+  position: sticky;
+  inset-inline-end: 0;
+  z-index: 1;
+  width: 76px;
+  white-space: nowrap;
+  background-color: inherit;
+  box-shadow: -1px 0 var(--line);
+}
 .stationary-empty-table { color: var(--muted, #596273); }
 .dialog-backdrop:has(.stationary-group-dialog) { align-items: stretch; padding-top: 0; }
 .stationary-group-dialog { width: min(92vw, 54rem); max-width: 54rem; height: 100dvh; max-height: 100dvh; overflow-y: auto; border-radius: 0; }

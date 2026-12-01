@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { compileValidationRule, compiledValidationBundleSha256, type CompiledValidationBundle } from "@open-triage/contracts";
 import demoAssignedCalls from "../public/demo-assigned-calls.json";
 import demoOpenAssignment from "../public/demo-open-assignment.json";
 
@@ -91,40 +92,66 @@ test("single-occurrence nested groups render directly in their parent dialog", a
   await expect(etco2).toHaveValue("35");
 });
 
-test("optional repeating rows activate child validation only while an occurrence exists", async ({ page }) => {
-  await page.route(`**/api/calls/${assignmentId}/open`, (route) => route.fulfill({
-    contentType: "application/json",
-    body: JSON.stringify(demoOpenAssignment),
-  }));
-  await page.route(`**/api/reports/${demoOpenAssignment.report.id}/active`, (route) => route.fulfill({ status: 304 }));
-  await page.route(`**/api/reports/${demoOpenAssignment.report.id}/draft-changes`, (route) => {
-    const command = route.request().postDataJSON() as { expectedRevision: number };
-    return route.fulfill({ json: {
-      id: demoOpenAssignment.report.id, status: "draft", revision: command.expectedRevision + 1,
-    } });
-  });
-  await page.goto("/");
-  await page.evaluate(() => window.localStorage.clear());
-  await page.reload();
-  await page.getByLabel("Username").fill("demo");
-  await page.getByLabel("Password").fill("opentriagedemo");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("group", { name: "Documentation presentation" }).getByRole("button", { name: "Stationary" }).click();
-  await page.getByRole("button", { name: "Open call", exact: true }).click();
+for (const severity of ["warning", "error"] as const) {
+  test(`optional repeating rows reflect ${severity} validation only while an occurrence exists`, async ({ page }) => {
+    const versionId = "51000000-0000-4000-8000-000000000089";
+    const date = "eProcedures.01";
+    const message = "Record Date/Time Procedure Performed.";
+    const rule = compileValidationRule({ id: date, name: message, enabled: true, severity,
+      executionTargets: ["live", "sign"], primaryTargetElementId: date, message,
+      source: `for each("eProcedures.ProcedureGroup")\nrequire minimum("${date}", 1)`,
+    }, versionId, new Set([date])).compiled!;
+    const bundle: CompiledValidationBundle = { schemaVersion: 1, languageVersion: "1.0.0", validationVersionId: versionId,
+      catalogReleaseId: demoOpenAssignment.report.catalogReleaseId, rules: [rule] };
+    const hash = compiledValidationBundleSha256(bundle);
+    await page.route(url => url.pathname.endsWith("/demo-open-assignment.json") || url.pathname === `/api/calls/${assignmentId}/open`, route => route.fulfill({ json: {
+      ...demoOpenAssignment, report: { ...demoOpenAssignment.report, validationVersionId: versionId, validationCompiledSha256: hash,
+        clinicalForm: { definition: { schemaVersion: 1, sections: [{ key: "procedures", fields: [
+          { key: "performed", source: { kind: "nemsis", elementId: date } },
+        ] }] }, catalogFields: {}, validation: { versionId, compiledSha256: hash, bundle } } },
+    } }));
+    await page.route(`**/api/reports/${demoOpenAssignment.report.id}/active`, (route) => route.fulfill({ status: 304 }));
+    await page.route(`**/api/reports/${demoOpenAssignment.report.id}/draft-changes`, (route) => {
+      const command = route.request().postDataJSON() as { expectedRevision: number };
+      return route.fulfill({ json: {
+        id: demoOpenAssignment.report.id, status: "draft", revision: command.expectedRevision + 1,
+      } });
+    });
+    await page.goto("/");
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await page.getByLabel("Username").fill("demo");
+    await page.getByLabel("Password").fill("opentriagedemo");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await page.getByRole("group", { name: "Documentation presentation" }).getByRole("button", { name: "Stationary" }).click();
+    await page.getByRole("button", { name: "Open call", exact: true }).click();
 
-  const procedures = page.locator('[data-group-id="eProcedures.ProcedureGroup"]');
-  await expect(procedures).not.toHaveClass(/stationary-validation-state/);
-  await expect(procedures.locator(".stationary-validation-messages")).toHaveCount(0);
-  await procedures.getByRole("button", { name: "Add Procedure" }).click();
-  await page.getByRole("dialog", { name: "Add Procedure" }).getByRole("button", { name: "Add row" }).click();
-  await expect(procedures.locator("tbody tr")).toHaveCount(1);
-  await expect(procedures).toHaveClass(/stationary-validation-state error/);
-  await expect(procedures.locator(".stationary-validation-messages")).toContainText("Record Date/Time Procedure Performed.");
-  await procedures.getByRole("button", { name: "Remove Procedure row" }).click();
-  await expect(procedures.locator("tbody tr")).toHaveCount(0);
-  await expect(procedures).not.toHaveClass(/stationary-validation-state/);
-  await expect(procedures.locator(".stationary-validation-messages")).toHaveCount(0);
-});
+    const procedures = page.locator('[data-group-id="eProcedures.ProcedureGroup"]');
+    const actionsHeader = procedures.getByRole("columnheader", { name: "Actions" });
+    const groupBackground = () => procedures.evaluate(group => getComputedStyle(group).backgroundColor);
+    const neutral = await groupBackground();
+    await expect(actionsHeader).toHaveCSS("background-color", neutral);
+    await expect(procedures).not.toHaveClass(/stationary-validation-state/);
+    await expect(procedures.locator(".stationary-validation-messages")).toHaveCount(0);
+    await procedures.getByRole("button", { name: "Add Procedure" }).click();
+    await page.getByRole("dialog", { name: "Add Procedure" }).getByRole("button", { name: "Add row" }).click();
+    await expect(procedures.locator("tbody tr")).toHaveCount(1);
+    await expect(procedures).toHaveClass(new RegExp(`stationary-validation-state ${severity}`));
+    const validationBackground = await groupBackground();
+    expect(validationBackground).not.toBe(neutral);
+    await expect(actionsHeader).toHaveCSS("background-color", validationBackground);
+    await expect(procedures.locator("tbody .stationary-table-actions")).toHaveCSS("background-color", validationBackground);
+    await procedures.getByRole("button", { name: "Edit Procedure row" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit Procedure" });
+    await expect(dialog.locator(`[data-element-id="${date}"] .stationary-validation-messages`)).toContainText(message);
+    await dialog.getByRole("button", { name: "Close dialog" }).click();
+    await procedures.getByRole("button", { name: "Remove Procedure row" }).click();
+    await expect(actionsHeader).toHaveCSS("background-color", neutral);
+    await expect(procedures.locator("tbody tr")).toHaveCount(0);
+    await expect(procedures).not.toHaveClass(/stationary-validation-state/);
+    await expect(procedures.locator(".stationary-validation-messages")).toHaveCount(0);
+  });
+}
 
 test("nested repeating rows remain scoped to their originating parent workflow", async ({ page }) => {
   await page.route(`**/api/calls/${assignmentId}/open`, (route) => route.fulfill({

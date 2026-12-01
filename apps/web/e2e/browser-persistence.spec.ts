@@ -984,6 +984,27 @@ test("Stationary keeps Vitals and saves ordinary WEST fields without finalizing 
   expect(command.occurrences).toContainEqual(expect.objectContaining({
     elementId: "west.opentriage.org.FixtureNewsScale", value: expect.objectContaining({ code: "copd" }),
   }));
+
+  const tableRegion = group.getByRole("region").first();
+  const header = tableRegion.getByRole("columnheader", { name: "Actions", exact: true });
+  const edit = tableRegion.getByRole("button", { name: /^Edit / }).first();
+  const remove = tableRegion.getByRole("button", { name: /^Remove / }).first();
+  await tableRegion.scrollIntoViewIfNeeded();
+  const overflow = await tableRegion.evaluate(region => region.scrollWidth - region.clientWidth);
+  expect(overflow).toBeGreaterThan(0);
+  for (const offset of [0, Math.floor(overflow / 2), overflow]) {
+    await tableRegion.evaluate((region, x) => { region.scrollLeft = x; }, offset);
+    const bounds = (await tableRegion.boundingBox())!;
+    const actions = (await header.boundingBox())!;
+    expect(actions.x + actions.width).toBeCloseTo(bounds.x + bounds.width, 0);
+    for (const button of [edit, remove]) {
+      const box = (await button.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(actions.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(actions.x + actions.width);
+    }
+  }
+  await edit.click();
+  await expect(dialog).toBeVisible();
 });
 
 for (const persistentStorage of [true, false]) {

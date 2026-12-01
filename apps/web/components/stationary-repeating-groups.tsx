@@ -411,7 +411,7 @@ export function RepeatingGroupTable({ document, placement, parentInstanceId, fin
       </div>}
     </div>
     <div className="stationary-table-scroll" tabIndex={0} role="region" aria-label={t("stationary.table", { label })}>
-      <table><thead><tr>{(placement.presentation.columns ?? []).map((column) => <th key={column.elementId}>{columnLabel(column.elementId, column.label)}</th>)}<th>{t("stationary.actions")}</th></tr></thead>
+      <table><thead><tr>{(placement.presentation.columns ?? []).map((column) => <th key={column.elementId}>{columnLabel(column.elementId, column.label)}</th>)}<th scope="col" className="stationary-table-actions">{t("stationary.actions")}</th></tr></thead>
         <tbody>{instances.map((instance) => {
           const rowSeverity = stationaryFindingSeverity(stationaryGroupValidationFindings(document, validationFindings, placement.id, instance.instanceId, true));
           return <tr key={instance.instanceId} data-group-instance-id={instance.instanceId}
