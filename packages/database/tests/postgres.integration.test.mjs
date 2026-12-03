@@ -291,7 +291,7 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
       assert.equal(administrator.capabilities.includes("validation:publish"), true);
       const demo = protectedRoles.rows.find(({ system_key }) => system_key === "demo");
       assert.deepEqual(demo, { system_key: "demo", hidden: false, assignable: true,
-        capabilities: capabilityKeys.filter(key => !key.endsWith(":publish")) });
+        capabilities: capabilityKeys.filter(key => key !== "settings:write" && !key.endsWith(":publish")) });
       await client.query(`insert into app_identity.user_role_assignment
         (organization_id, user_id, role_id, assigned_by, note)
         select $1, $2, id, $2, 'Authorization test owner'

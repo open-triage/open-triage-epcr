@@ -15,7 +15,7 @@ is after Helm, however, so it does not itself activate Helm's atomic rollback.
 
 A separate Chromium job then exercises the deployed agency URL. It signs in with
 the shared synthetic demo account, saves and reopens a new synthetic patient,
-filters the review queue, and opens and cancels a unit form. The clinician test
+filters the review queue, and verifies read-only access to the unit directory. The clinician test
 deletes the draft created by its own New patient request. Each workflow ends by
 logging out and reloading the sign-in screen. A failed browser test marks the
 deployment workflow as failed.

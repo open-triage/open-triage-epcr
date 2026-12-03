@@ -5,7 +5,7 @@ import test from 'node:test';
 import pg from 'pg';
 const integrationTest = process.env.DATABASE_URL ? test : test.skip;
 
-integrationTest('new Demo roles exclude publishing while administrators retain the full registry', async (t) => {
+integrationTest('new Demo roles exclude settings writes and publishing while administrators retain the full registry', async (t) => {
   const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await client.connect();
   t.after(async () => { await client.query('rollback'); await client.end(); });
@@ -20,7 +20,7 @@ integrationTest('new Demo roles exclude publishing while administrators retain t
       where r.organization_id=$1 and r.system_key=$2 order by c.capability_key`, [organizationId, key]))
       .rows.map(row => row.capability_key);
     const expected = key === 'clinician' ? ['clinical:document', 'review:self']
-      : key === 'demo' ? registry.filter(capability => !capability.endsWith(':publish')) : registry;
+      : key === 'demo' ? registry.filter(capability => capability !== 'settings:write' && !capability.endsWith(':publish')) : registry;
     assert.deepEqual(granted, expected);
   }
   await client.query('set constraints all immediate');
@@ -66,6 +66,16 @@ integrationTest('Demo migration removes live publishing access and preserves rol
   for (const capability of registry.filter(key => !key.endsWith(':publish'))) {
     assert.equal(await can(capability), true, `Demo lost ${capability}`);
   }
+  assert.equal(await can('settings:write'), true);
+  const publishingRestrictedVersion = (await client.query(
+    'select current_version_id from app_identity.role where id=$1', [priorRole.id])).rows[0].current_version_id;
+  await client.query('set constraints all deferred');
+  await client.query(await readFile(new URL('../../../supabase/migrations/20261203150800_remove_demo_settings_write.sql', import.meta.url), 'utf8'));
+  await client.query('set constraints all immediate');
+  assert.equal(await can('settings:write'), false);
+  assert.equal(await can('settings:read'), true);
+  assert.equal((await client.query(`select count(*)::integer count from app_identity.role_version_capability
+    where role_version_id=$1 and capability_key='settings:write'`, [publishingRestrictedVersion])).rows[0].count, 1);
   const priorCapabilities = (await client.query(`select capability_key from app_identity.role_version_capability
     where role_version_id=$1 order by capability_key`, [priorRole.current_version_id])).rows.map(row => row.capability_key);
   assert.deepEqual(priorCapabilities, registry);

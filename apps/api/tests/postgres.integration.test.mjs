@@ -1501,12 +1501,19 @@ integrationTest("the idempotent demo installation authenticates with its exact r
   assert.equal(demo.status, 201);
   const registry = await client.query("select key from app_identity.capability order by key");
   assert.deepEqual(demoSession.capabilities,
-    registry.rows.map(({ key }) => key).filter((key) => !key.endsWith(":publish")));
+    registry.rows.map(({ key }) => key).filter((key) => key !== "settings:write" && !key.endsWith(":publish")));
   assert.equal(demoSession.passwordChangeRequired, false);
   assert.equal(demoSession.capabilities.includes("catalog:publish"), false);
   assert.equal(demoSession.capabilities.includes("forms:publish"), false);
   assert.equal(demoSession.capabilities.includes("validation:publish"), false);
   assert.equal(demoSession.capabilities.includes("roles:assign"), true);
+  const headers = { cookie: demo.headers.get("set-cookie").split(";", 1)[0],
+    "x-csrf-token": demoSession.csrfToken, "content-type": "application/json" };
+  assert.equal((await fetch(`${baseUrl}/admin/units`, { headers })).status, 200);
+  const createUnit = await fetch(`${baseUrl}/admin/units`, { method: "POST", headers,
+    body: JSON.stringify({ name: "Restricted unit", callSign: "RESTRICTED", active: true }) });
+  assert.equal(createUnit.status, 401);
+  assert.match((await createUnit.json()).message, /capability is required/i);
 });
 
 

@@ -21,6 +21,8 @@ const test = base.extend<{ demoSession: { csrfToken: string } }>({
     const session = await login.json();
     try {
       expect(session.user.id).toBe(fixture.userId);
+      expect(session.capabilities).toContain("settings:read");
+      expect(session.capabilities).not.toContain("settings:write");
       await expect(page.getByRole("region", { name: "Open reports" })).toBeVisible();
       expect(typeof session.csrfToken).toBe("string");
       await runWithSession(session);
@@ -110,7 +112,7 @@ test("a reviewer can filter the queue to their assigned work", async ({ page }) 
   await expect(page.getByRole("combobox", { name: "Criterion ID" })).toBeVisible();
 });
 
-test("an administrator can inspect units and cancel a new unit", async ({ page }) => {
+test("the Demo account can inspect units with read-only settings access", async ({ page }) => {
   await page.getByRole("button", { name: "Admin", exact: true }).click();
   const [units] = await Promise.all([
     apiResponse(page, "/api/admin/units", "GET"),
@@ -118,22 +120,7 @@ test("an administrator can inspect units and cancel a new unit", async ({ page }
   ]);
   expect(units.ok()).toBe(true);
   const directory = page.getByRole("region", { name: "Units", exact: true });
-  await expect(directory.getByRole("row", { name: /^Edit: / })).toHaveCount((await units.json()).items.length);
-  await expect(page.getByRole("heading", { name: "Units", exact: true })).toBeVisible();
-  const create = page.getByRole("button", { name: "Create unit" });
-  await create.click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name", { exact: true }).fill("Post-deployment preview");
-  await dialog.getByLabel("Call sign", { exact: true }).fill("PREVIEW");
-  const [discard] = await Promise.all([
-    page.waitForEvent("dialog").then(async prompt => {
-      const message = prompt.message();
-      await prompt.accept();
-      return message;
-    }),
-    dialog.getByRole("button", { name: "Cancel" }).click(),
-  ]);
-  expect(discard).toContain("discard");
-  await expect(dialog).toHaveCount(0);
-  await expect(create).toBeFocused();
+  await expect(directory.locator("tbody tr")).toHaveCount((await units.json()).items.length);
+  await expect(directory.getByRole("button", { name: "Create unit" })).toHaveCount(0);
+  await expect(directory.getByRole("row", { name: /^Edit: / })).toHaveCount(0);
 });
