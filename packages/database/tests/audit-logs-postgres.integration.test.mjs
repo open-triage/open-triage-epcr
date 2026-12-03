@@ -59,7 +59,8 @@ integration("consolidated audit migration preserves existing evidence and roles 
   const protectedRoles = (await client.query(`select r.id,r.current_version_id,v.version from app_identity.role r
     join app_identity.role_version v on v.id=r.current_version_id where r.protected and r.system_key in ('administrator','demo')`)).rows;
 
-  await applyMigrations(client,migrations,{ info() {} });
+  // Check the exact role-version delta at the audit migration boundary.
+  await applyMigrations(client, migrations.filter(row => row.version <= migration.version), { info() {} });
   const strip = ({ audit_id, ...evidence }) => evidence;
   const afterAuth = (await client.query("select * from app_identity.authentication_event where id=$1", [originalAuth.id])).rows[0];
   const afterFeedback = (await client.query("select * from feedback.submission where id=$1", [originalFeedback.id])).rows[0];
@@ -110,6 +111,7 @@ integration("consolidated audit migration preserves existing evidence and roles 
   for (const table of ["offline_recovery.event","offline_recovery.key_lifecycle_event","offline_recovery.report_recovery_event"]) await client.query(`select audit_id from ${table} limit 1`);
   await client.query("commit");
   await assert.rejects(client.query("update clinical_audit.audit_read_event set returned_count=returned_count"),/append-only/);
+  await applyMigrations(client, migrations, { info() {} });
   const freshAgency=randomUUID();
   await client.query("insert into app_identity.organization(id,name,deployment_timezone) values($1,'Fresh audit agency','UTC')",[freshAgency]);
   for (const system of ["administrator","demo"]) {
