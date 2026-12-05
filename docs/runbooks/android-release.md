@@ -2,9 +2,9 @@
 
 ## Release retention
 
-RC9 (`android-v9-0.1.0-rc.9`, version code 9) is the final Android release.
-Keep its existing version name, tag, signed APK and evidence unchanged. Its
-historical RC name does not require a replacement build or republished assets.
+Android 0.1.0 shipped as RC9 (`android-v9-0.1.0-rc.9`, version code 9).
+Android 0.1.1 shipped as RC3 (`android-v13-0.1.1-rc3`, version code 13).
+Retain both stable releases with their original tags, signed APKs and evidence.
 
 Keep final releases for each patch version and the latest candidate while its
 final release is pending. Remove superseded candidate releases after removing
@@ -16,8 +16,8 @@ The production catalog contains only retained downloads. Historical descriptors
 in `tests/fixtures/android-published-legacy-releases.json` are offline test
 evidence, not available downloads or production approvals. Compatibility and
 historical recovery tests use those fixed descriptors and synthetic transport
-bytes without fetching old releases. Future signed upgrade acceptance uses RC9
-as its previous published APK; a historical A1 emulator run requires a separately
+bytes without fetching old releases. Signed upgrade acceptance uses the latest
+published APK as its upgrade baseline; a historical A1 emulator run requires a separately
 retained copy of that exact APK and descriptor.
 
 ## Artifact names
