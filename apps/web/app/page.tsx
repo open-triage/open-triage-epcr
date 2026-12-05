@@ -100,6 +100,7 @@ import { WorkspaceSidebar } from "../components/workspace-sidebar";
 import { loadStationaryTimelineOpen, storeStationaryTimelineOpen } from "./stationary-timeline-preference";
 import { PhotoNoteDialog } from "../components/photo-note";
 import { AudioNoteDialog, cancelActiveAudioCapture, stopActiveAudio } from "../components/audio-note";
+import { timePhotoStage } from "./feedback-native";
 import { createReportPhotoNote, fetchReportPhoto } from "./report-photo-api";
 import { createReportAudioNote, fetchReportAudio } from "./report-audio-api";
 import { blobToBase64 } from "./report-audio-notes";
@@ -387,7 +388,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
     mediaUploadActive.current = true;
     void (async () => {
       try {
-        await flushSave();
+        await timePhotoStage("photo-draft-sync", flushSave);
         while (active && navigator.onLine && foregroundNetworkAllowed()) {
           const entry = protectedPhotoEntries(report.id).find(({ note }) => note.persistenceState !== "ready" && note.persistenceState !== "failed");
           if (!entry) break;
@@ -407,7 +408,7 @@ function EncounterWorkspace({ session, report, presentationMode, language, onSav
             await updateProtectedPhoto(report.id, entry.note.id, (current) => ({ ...current,
               serverRevision: response.revision, note: { ...response.note, persistenceState: "processing" } }));
             if (!foregroundNetworkAllowed()) break;
-            const verified = await fetchReportPhoto(report.id, entry.note.id);
+            const verified = await timePhotoStage("photo-readback", () => fetchReportPhoto(report.id, entry.note.id));
             const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await verified.arrayBuffer()))]
               .map((byte) => byte.toString(16).padStart(2, "0")).join("");
             if (verified.type !== "image/jpeg" || verified.size !== response.note.byteSize || digest !== response.note.sha256) {

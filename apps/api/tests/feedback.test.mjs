@@ -194,11 +194,12 @@ test("the feedback controller exposes create only and requires authentication", 
 
 test("optional Android diagnostics accept old clients and APKs while strictly bounding new fields", () => {
   const event = { operation: "request", code: "TLS_FAILED", timestamp: "2026-11-16T12:00:00.000Z", durationMs: 12 };
+  const photoStage = { ...event, operation: "photo-store", code: "COMPLETED", durationMs: 3700 };
   const runtime = { platform: "android", versionCode: 17, versionName: "0.1.7", androidApiLevel: 36, webViewVersion: "142.0.7444.48" };
   const command = (extra, type = "bug") => ({ idempotencyKey, type, description: "Valid", diagnostics: {
     status: "available", payload: { ...(type === "bug" ? bugDiagnostics.payload : context), ...extra }
   } });
-  for (const value of [{}, { runtime: { platform: "browser" } }, { runtime: { platform: "android", versionCode: 1 } }, { runtime, nativeEvents: [event] }]) {
+  for (const value of [{}, { runtime: { platform: "browser" } }, { runtime: { platform: "android", versionCode: 1 } }, { runtime, nativeEvents: [event, photoStage] }]) {
     assert.deepEqual(validateCreateFeedback(command(value)), command(value));
   }
   assert.deepEqual(validateCreateFeedback(command({ runtime }, "feature")), command({ runtime }, "feature"));

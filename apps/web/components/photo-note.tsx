@@ -1,5 +1,6 @@
 "use client";
-import { recordNativeMediaFailure } from "../app/feedback-native";
+import { blobToBase64 } from "../app/media-base64";
+import { recordNativeMediaFailure, timePhotoStage } from "../app/feedback-native";
 import { LocalDateTime } from "./local-date-time";
 import { DialogCancelButton, DialogRemoveButton } from "./documentation-dialog-buttons";
 import React from "react";
@@ -23,6 +24,7 @@ import {
   captureVideoFrame,
   normalizeCapturedPhoto,
   normalizePhotoCaption,
+  photoCommandByteLength,
   REPORT_PHOTO_CAPTION_MAX_CHARACTERS,
 } from "../app/report-photo-notes";
 import {
@@ -71,17 +73,6 @@ function RotateCameraIcon({ clockwise }: { readonly clockwise: boolean }) {
     <path d="M5 8a8 8 0 1 1-1 7" />
     <path d="M5 3v5h5" />
   </svg>;
-}
-
-function blobBase64(blob: Blob): Promise<string> {
-  return blob.arrayBuffer().then((buffer) => {
-    let binary = "";
-    const bytes = new Uint8Array(buffer);
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-      binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
-    }
-    return btoa(binary);
-  });
 }
 
 export function PhotoNoteDialog({
@@ -224,14 +215,15 @@ export function PhotoNoteDialog({
     if (!video.current || !foreground) return;
     const generation = cameraGeneration.current;
     try {
-      const blob = await captureVideoFrame(video.current);
+      const frame = video.current;
+      const blob = await timePhotoStage("photo-capture", () => captureVideoFrame(frame));
       if (!mounted.current || generation !== cameraGeneration.current) return;
       stream.current?.getTracks().forEach((track) => track.stop());
       const capturedAt = new Date().toISOString();
       const capturedUtcOffsetMinutes = -new Date().getTimezoneOffset();
       if (protectedStorageActive(reportId)) {
-        await stageProtectedPhotoPreview(reportId, { sourceBase64: await blobBase64(blob), contentType: "image/png",
-          capturedAt, capturedUtcOffsetMinutes, quarterTurns: cameraQuarterTurns, caption });
+        await timePhotoStage("photo-preview", async () => stageProtectedPhotoPreview(reportId, { sourceBase64: await blobToBase64(blob), contentType: "image/png",
+          capturedAt, capturedUtcOffsetMinutes, quarterTurns: cameraQuarterTurns, caption }));
       }
       if (!mounted.current || generation !== cameraGeneration.current) return;
       setCapture({ blob, previewUrl: URL.createObjectURL(blob), quarterTurns: cameraQuarterTurns, capturedAt, capturedUtcOffsetMinutes });
@@ -269,7 +261,7 @@ export function PhotoNoteDialog({
         onSaved(response.note, response.revision);
       } else {
         if (!capture) return;
-        const canonical = await normalizeCapturedPhoto(capture.blob, capture.quarterTurns);
+        const canonical = await timePhotoStage("photo-normalize", () => normalizeCapturedPhoto(capture.blob, capture.quarterTurns));
         if (canonical.blob.size > mediaPolicy.imageMediaLimitBytes) {
           throw new Error(t("noteUi.imageLimit", { limit: Math.round(mediaPolicy.imageMediaLimitBytes / 1024 / 1024) }));
         }
@@ -282,7 +274,7 @@ export function PhotoNoteDialog({
           effectiveAllowanceBytes: mediaPolicy.reportMediaAllowanceBytes,
           effectiveImageLimitBytes: mediaPolicy.imageMediaLimitBytes,
         };
-        if (isAndroidRuntime() && new TextEncoder().encode(JSON.stringify(command)).byteLength > MAX_NATIVE_BODY_BYTES) {
+        if (isAndroidRuntime() && photoCommandByteLength(command) > MAX_NATIVE_BODY_BYTES) {
           setCameraError(t("noteUi.androidPhotoTransferLimit"));
           return;
         }
@@ -294,7 +286,7 @@ export function PhotoNoteDialog({
             persistenceState: "saved-on-device", contentType: "image/jpeg",
             byteSize: canonical.blob.size, sha256: canonical.sha256, width: canonical.width, height: canonical.height,
           };
-          await stageProtectedPhoto(reportId, { note: localNote, command });
+          await timePhotoStage("photo-store", () => stageProtectedPhoto(reportId, { note: localNote, command }));
           onQueued(localNote);
         } else {
           const response = await createReportPhotoNote(csrfToken, reportId, command);

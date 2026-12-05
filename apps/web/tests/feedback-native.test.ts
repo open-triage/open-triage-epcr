@@ -4,7 +4,7 @@ import { Capacitor } from "@capacitor/core";
 import { clearFeedbackTelemetry, feedbackTelemetrySnapshot } from "../app/feedback-telemetry";
 import { diagnosticsForSubmission } from "../app/feedback-diagnostics";
 import { captureFeedbackAndroidVersion, clearNativeFeedback, feedbackRuntimeSnapshot, nativeFeedbackSnapshot, observeNativeFeedback,
-  recordNativeFeedback, recordNativeMediaFailure, setFeedbackAndroidVersion } from "../app/feedback-native";
+  recordNativeFeedback, recordNativeMediaFailure, timePhotoStage, setFeedbackAndroidVersion } from "../app/feedback-native";
 
 test("Android context and native failures are bounded, sanitized, and excluded from feature detail", async () => {
   const originalNative = Capacitor.isNativePlatform, originalPlatform = Capacitor.getPlatform;
@@ -60,4 +60,30 @@ test("Android context and native failures are bounded, sanitized, and excluded f
   } finally {
     Capacitor.isNativePlatform = originalNative; Capacitor.getPlatform = originalPlatform; clearNativeFeedback();
   }
+});
+
+
+test("Android photo stages retain bounded timings and discard details and late completions", async (t) => {
+  t.mock.method(Capacitor, "isNativePlatform", () => true);
+  t.mock.method(Capacitor, "getPlatform", () => "android");
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  clearFeedbackTelemetry();
+  t.after(clearFeedbackTelemetry);
+  const bytes = await timePhotoStage("photo-normalize", async () => {
+    t.mock.timers.tick(1370);
+    return "PRIVATE photo bytes";
+  });
+  assert.equal(bytes, "PRIVATE photo bytes");
+  const failure = new Error("PRIVATE receipt details");
+  await assert.rejects(timePhotoStage("photo-store", async () => { throw failure; }), error => error === failure);
+  const events = feedbackTelemetrySnapshot().nativeEvents;
+  assert.deepEqual(events?.map(({ operation, code, durationMs }) => ({ operation, code, durationMs })), [
+    { operation: "photo-store", code: "FAILED", durationMs: 0 },
+    { operation: "photo-normalize", code: "COMPLETED", durationMs: 1370 },
+  ]);
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE/);
+  const pending = timePhotoStage("photo-upload", async () => bytes);
+  clearFeedbackTelemetry();
+  assert.equal(await pending, bytes);
+  assert.deepEqual(nativeFeedbackSnapshot(), []);
 });

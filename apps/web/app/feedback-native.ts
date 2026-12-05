@@ -31,6 +31,24 @@ export function recordNativeFeedback(operation: FeedbackNativeEvent["operation"]
     timestamp: new Date().toISOString(), durationMs: Math.min(300_000, Math.max(0, Date.now() - startedAt)) });
   if (events.length > 20) events.splice(0, events.length - 20);
 }
+/** Keep only the stage, elapsed time and outcome within the current feedback session. */
+export async function timePhotoStage<T>(
+  operation: Extract<FeedbackNativeEvent["operation"], `photo-${string}`>,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (!android()) return work();
+  const startedAt = Date.now();
+  const session = generation;
+  let code = "FAILED";
+  try {
+    const result = await work();
+    code = "COMPLETED";
+    return result;
+  } finally {
+    if (session === generation) recordNativeFeedback(operation, code, startedAt);
+  }
+}
+
 export function nativeFeedbackSnapshot(): FeedbackNativeEvent[] { return events.map(event => ({ ...event })).reverse(); }
 export function clearNativeFeedback(): void { generation++; events.length = 0; }
 

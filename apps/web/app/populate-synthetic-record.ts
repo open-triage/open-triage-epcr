@@ -1,6 +1,7 @@
 import { compiledValidationBundleSha256, type ClinicalFormConfiguration, type EncounterDocument } from "@open-triage/contracts";
 import { generateDocument, randomFromSeed, withCustomGenerationModel } from "@open-triage/contracts/synthetic-record-generator";
-import { stableDraftId } from "./draft-report";
+import { DEMO_GROUP_CORRELATION_PREFIX, DEMO_PROVENANCE_VALUE } from "./demo-provenance";
+import { stableDraftId, type SaveDraftReportCommand } from "./draft-report";
 
 /** The CLI's generator, with the current draft and its pinned configuration as inputs. */
 export function populateSyntheticRecord(document: EncounterDocument, configuration: ClinicalFormConfiguration,
@@ -26,4 +27,16 @@ export function populateSyntheticRecord(document: EncounterDocument, configurati
     model: withCustomGenerationModel(configuration, { elements, groups }), bundle: validation.bundle,
     dispatchedAt, now, random: randomFromSeed(Number.parseInt(identity("seed").slice(0, 8), 16)),
     preserveExisting: true, createId: identity }).document;
+}
+
+/** A rejected, wholly generated batch can be reconstructed from the accepted draft.
+ * Mixed or clinician-owned edits must go through ordinary target-level reconciliation. */
+export function regenerateRejectedPopulate(server: EncounterDocument, configuration: ClinicalFormConfiguration,
+  command: SaveDraftReportCommand): EncounterDocument | null {
+  if (command.demoAction !== "populate" ||
+      !command.groups.every(group => !group.tombstone && group.correlationId?.startsWith(DEMO_GROUP_CORRELATION_PREFIX)) ||
+      !command.occurrences.every(value => !value.tombstone && value.provenanceKind === "demo" &&
+        value.provenanceDetail?.generator === DEMO_PROVENANCE_VALUE &&
+        value.sourceAttributes?.["x-open-triage-demo"] === DEMO_PROVENANCE_VALUE)) return null;
+  return populateSyntheticRecord(server, configuration, new Date(command.clientTime));
 }

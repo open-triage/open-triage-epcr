@@ -45,6 +45,7 @@ import { queuedDraftTargets, pendingDraftTargets, reconcileActiveReportDocument 
 import type { PresentationMode } from "./presentation-mode";
 import { bundledEncounterDefinition, type ShellAction, type ShellState } from "./standard-encounter";
 import { repairRecreatedCanonicalEvents } from "./canonical-events";
+import { regenerateRejectedPopulate } from "./populate-synthetic-record";
 import { DEMO_CLEAR_EVENT } from "./demo-provenance";
 import { canUseClinicalDemoDraftActions } from "./clinical-demo";
 import { browserRequestConfiguration } from "./browser-api";
@@ -199,14 +200,20 @@ export function useReportWorkspace({
         setSyncStatus("Pending sync");
         return;
       }
-      setSyncStatus("Saving");
-      if (validationRejectedCommand.current === queued.command.commandId &&
-          queuedDraftChanges(window.localStorage, report.id).length > 1) {
-        recoverConflictingQueue.current = true;
-        activeEtag.current = undefined;
-        setReconciliationRequest(request => request + 1);
+      if (validationRejectedCommand.current === queued.command.commandId) {
+        // Reconnecting or resuming cannot correct an unchanged rejected command.
+        // A later edit can, once reconciled with the current server document.
+        if (queuedDraftChanges(window.localStorage, report.id).length > 1) {
+          recoverConflictingQueue.current = true;
+          activeEtag.current = undefined;
+          setReconciliationRequest(request => request + 1);
+        } else {
+          setSyncFailure("validation-rejected");
+          setSyncStatus("Conflict");
+        }
         return;
       }
+      setSyncStatus("Saving");
       markDraftChangeAttempted(window.localStorage, report.id, queued.command.commandId);
       let requestConflictRecovery = false;
       const attempt = (async () => {
@@ -447,7 +454,12 @@ export function useReportWorkspace({
             merged = repairRecreatedCanonicalEvents(merged, response.resource.document, bundledEncounterDefinition,
               shellRef.current.timeZone ?? null);
             const demoAction = pending.findLast(change => change.command.demoAction)?.command.demoAction;
-            if (canUseClinicalDemoDraftActions(report) && demoAction) {
+            const regenerated = canUseClinicalDemoDraftActions(report) && report.clinicalForm &&
+              queued.command.commandId === validationRejectedCommand.current && pending.length === 1 && !hasUnqueuedChanges
+              ? regenerateRejectedPopulate(response.resource.document, report.clinicalForm, queued.command) : null;
+            if (regenerated) {
+              merged = regenerated;
+            } else if (canUseClinicalDemoDraftActions(report) && demoAction) {
               merged = finalizeSyntheticVitals(merged, report.clinicalForm, key => stableDraftId(report.id, "synthetic-populate:" + key),
                 merged.encounter.createdAt, demoAction === "populate");
             }

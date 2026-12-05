@@ -1,3 +1,4 @@
+import { recordNativeFeedback } from "./feedback-native";
 import { platformRequestError } from "./platform-errors";
 import type { ActiveReportResource, ClinicalFormConfiguration, CreateReportTextNoteCommand, DeleteDraftReportResponse, DeleteReportTextNoteCommand, DeleteReportTextNoteResponse, DispatchCancellation, DispatchConflict, DispatchPriority, EncounterDocument, EncounterValue, FinalizedDecisionSupportCalculation, ReportMediaPolicy, ReportNote, ReportTextNoteMutationResponse, UpdateReportTextNoteCommand } from "@open-triage/contracts";
 import type { ShellState } from "./standard-encounter";
@@ -349,7 +350,18 @@ export async function saveDraftReport(csrfToken: string, reportId: string, comma
     throw new Error("offline");
   }
   if (response.status === 409) throw new DraftSaveRejectedError("server-conflict");
-  if (response.status === 422) throw new DraftSaveRejectedError("validation-rejected");
+  if (response.status === 422) {
+    const detail = await response.json().catch(() => null);
+    const message = typeof detail?.message === "string" ? detail.message : "";
+    // Only fixed categories leave this request. A validation message may contain report data.
+    const code = Array.isArray(detail?.findings) ? "DRAFT_SCHEMA"
+      : /cardinality|permits at most|duplicate choices/.test(message) ? "DRAFT_CARDINALITY"
+      : /decision support|vital assessment|NEWS|calculated vital|source measurement/.test(message) ? "DRAFT_VITALS"
+      : /requires |published .*constraints|pinned catalog|not a supported|does not map/.test(message) ? "DRAFT_FIELD"
+      : "DRAFT_OTHER";
+    recordNativeFeedback("draft-save", code);
+    throw new DraftSaveRejectedError("validation-rejected");
+  }
   if (response.status === 410) throw new Error("purged");
   if (!response.ok) throw new Error(response.status === 401 ? "session" : "offline");
   return response.json() as Promise<SavedDraftReport | RetainedSignedDraftAttempt>;

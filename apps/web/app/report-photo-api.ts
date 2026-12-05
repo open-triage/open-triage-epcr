@@ -1,3 +1,4 @@
+import { timePhotoStage } from "./feedback-native";
 import { platformRequestError } from "./platform-errors";
 import { approvedMediaApiPath } from "./media-api-path";
 import { readMediaResponse } from "./media-response";
@@ -36,7 +37,7 @@ async function mutate<T>(csrfToken: string, path: string, method: "POST" | "DELE
 }
 
 export function createReportPhotoNote(csrfToken: string, reportId: string, command: CreateReportPhotoNoteCommand) {
-  return mutate<ReportPhotoNoteMutationResponse>(csrfToken, `/api/reports/${reportId}/photos`, "POST", command);
+  return timePhotoStage("photo-upload", () => mutate<ReportPhotoNoteMutationResponse>(csrfToken, `/api/reports/${reportId}/photos`, "POST", command));
 }
 
 export function updateReportPhotoCaption(csrfToken: string, reportId: string, noteId: string, command: UpdateReportPhotoCaptionCommand) {

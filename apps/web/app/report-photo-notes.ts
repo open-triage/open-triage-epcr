@@ -1,3 +1,4 @@
+import { bytesToBase64 } from "./media-base64";
 import { resolveMessage, type AgencyLanguage } from "./localization";
 
 export const REPORT_PHOTO_CAPTION_MAX_CHARACTERS = 1_000;
@@ -44,12 +45,10 @@ function canvasBlob(canvas: HTMLCanvasElement, type: "image/jpeg" | "image/png",
   ));
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
-  }
-  return btoa(binary);
+/** Base64 consists of single-byte ASCII characters that JSON emits verbatim. */
+export function photoCommandByteLength<T extends { canonicalBase64: string }>(command: T): number {
+  const metadata = JSON.stringify({ ...command, canonicalBase64: "" });
+  return new TextEncoder().encode(metadata).byteLength + command.canonicalBase64.length;
 }
 
 export async function normalizeCapturedPhoto(source: Blob, quarterTurns: number): Promise<{

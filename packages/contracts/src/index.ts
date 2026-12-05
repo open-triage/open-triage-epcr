@@ -129,12 +129,15 @@ export interface FeedbackRuntimeError {
 
 /** Shared allowlists: no native messages, paths, identifiers, or bridge arguments. */
 export const feedbackNativeOperations = [
-  "request", "authentication", "pairing", "configuration", "handoff", "pdf", "camera", "microphone", "lifecycle", "recovery"
+  "request", "authentication", "pairing", "configuration", "handoff", "pdf", "camera", "microphone", "lifecycle", "recovery",
+  "photo-capture", "photo-preview", "photo-normalize", "photo-store", "photo-metadata", "photo-draft-sync",
+  "photo-upload", "photo-readback", "draft-save"
 ] as const;
 export const feedbackNativeCodes = [
   "TLS_FAILED", "CONNECTION_FAILED", "MANAGED_BLOCKED", "MANAGED_CONFLICT", "SERVER_INCOMPATIBLE",
   "ENROLLMENT_NOT_COMMITTED", "ENROLLMENT_UNAVAILABLE", "CAMERA_DENIED", "SCANNER_FAILED", "QR_TOO_LARGE", "INVALID_QR",
-  "PERMISSION_DENIED", "UNAVAILABLE", "FAILED", "DENIED", "PENDING", "BACKGROUND", "FOREGROUND", "INTERRUPTED",
+  "DRAFT_SCHEMA", "DRAFT_CARDINALITY", "DRAFT_VITALS", "DRAFT_FIELD", "DRAFT_OTHER",
+  "PERMISSION_DENIED", "UNAVAILABLE", "COMPLETED", "FAILED", "DENIED", "PENDING", "BACKGROUND", "FOREGROUND", "INTERRUPTED",
   "pdf.unavailable", "pdf.media-unavailable", "pdf.media-decode-failed", "pdf.media-too-large", "pdf.audio-metadata-unavailable",
   "pdf.amendment-evidence-unavailable", "pdf.invalid-version", "pdf.definitions-unavailable", "pdf.unsupported-text", "pdf.too-large"
 ] as const;

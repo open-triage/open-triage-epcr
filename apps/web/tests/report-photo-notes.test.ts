@@ -1,3 +1,4 @@
+import { bytesToBase64 } from "../app/media-base64";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -7,6 +8,7 @@ import {
   cameraRequestConstraints,
   canonicalPhotoDimensions,
   normalizePhotoCaption,
+  photoCommandByteLength,
 } from "../app/report-photo-notes";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -73,4 +75,14 @@ test("workspace permits offline capture and warns before closing with pending me
   assert.match(source, /aria-label={t\("mobile.addPhoto"\)}[^\n]+disabled={!report \|\| editingBlocked}/);
   assert.match(source, /hasPendingProtectedMedia/);
   assert.match(source, /mobile.mediaCloseWarning/);
+});
+
+test("Android photo preflight counts the exact JSON bytes including caption escaping and UTF-8", () => {
+  const bytes = Uint8Array.from({ length: 65537 }, (_, i) => i % 256);
+  const canonicalBase64 = bytesToBase64(bytes);
+  assert.equal(canonicalBase64, Buffer.from(bytes).toString("base64"));
+  for (const caption of [null, "", 'Å📷"\\\n']) {
+    const command = { commandId: "test", canonicalBase64, caption };
+    assert.equal(photoCommandByteLength(command), Buffer.byteLength(JSON.stringify(command)));
+  }
 });

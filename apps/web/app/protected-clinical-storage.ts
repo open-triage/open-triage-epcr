@@ -1,5 +1,6 @@
 import { resolveMessage } from "./localization";
 import { nativeStorageScope, nativeLegacyStorageScope } from "./native-storage-context";
+import { timePhotoStage } from "./feedback-native";
 import type { EpsLookup, CreateReportAudioNoteCommand, CreateReportPhotoNoteCommand, ProtectedCiphertextReceipt, ProtectedReportKeyEnvelope, ReportAudioNote, ReportAudioSourceContentType, ReportPhotoNote } from "@open-triage/contracts";
 import { apiRequestUrl, browserRequestConfiguration, browserRequestInit } from "./browser-api";
 import { sameJsonValue } from "./json-values";
@@ -903,7 +904,12 @@ async function persist(reportId: string, payload: ProtectedClinicalPayload): Pro
   context.recoveryInitialization = false;
   context.failure = null;
   if (!context.locking && protectedStorageStatus(reportId).mode !== "locked") publishStatus(reportId, writableStorageStatus(context));
-  if (metadataNetworkAllowed()) await whileMetadataForeground(drainProtectedMetadata(reportId, context));
+  if (metadataNetworkAllowed()) {
+    const waitForMetadata = () => whileMetadataForeground(drainProtectedMetadata(reportId, context));
+    if (payload.photoPreview || payload.photoQueue?.some(({ note }) => note.persistenceState !== "ready")) {
+      await timePhotoStage("photo-metadata", waitForMetadata);
+    } else await waitForMetadata();
+  }
 }
 
 function metadataNetworkAllowed(): boolean {

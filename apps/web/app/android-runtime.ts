@@ -1,3 +1,4 @@
+import { bytesToBase64 } from "./media-base64";
 import { observeNativeFeedback, captureFeedbackAndroidVersion } from "./feedback-native";
 import type { AuthenticatedSession } from "@open-triage/contracts";
 import { foregroundNetworkAllowed, APPLICATION_FOREGROUND_EVENT } from "./application-foreground";
@@ -90,11 +91,7 @@ export function installAndroidTransport(): void {
 export const MAX_NATIVE_BODY_BYTES = 16 * 1024 * 1024;
 function encodeBytes(bytes: Uint8Array): string {
   if (bytes.length > MAX_NATIVE_BODY_BYTES) throw new Error("Oversized native request");
-  const native = bytes as Uint8Array & { toBase64?: () => string };
-  if (native.toBase64) return native.toBase64();
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  return btoa(binary);
+  return bytesToBase64(bytes);
 }
 function decodeBytes(encoded: string): Uint8Array<ArrayBuffer> {
   if (encoded.length > Math.ceil(MAX_NATIVE_BODY_BYTES / 3) * 4) throw new Error("Oversized native response");

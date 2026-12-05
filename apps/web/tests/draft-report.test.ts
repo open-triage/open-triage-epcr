@@ -1,3 +1,5 @@
+import { Capacitor } from "@capacitor/core";
+import { clearNativeFeedback, nativeFeedbackSnapshot } from "../app/feedback-native";
 import { expectedApiUrl } from "./helpers/api-url";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -255,6 +257,24 @@ test("an invalid saved browser command is distinguished from a temporary outage"
     authorId: "32000000-0000-4000-8000-000000000003", deviceId: "web:stationary:test",
     clientTime: "2026-09-03T12:00:00.000Z", groups: [], occurrences: [],
   }), (error) => error instanceof DraftSaveRejectedError && error.category === "validation-rejected");
+});
+
+test("Android rejected draft diagnostics identify the validation category without retaining report data", async t => {
+  t.mock.method(Capacitor, "isNativePlatform", () => true);
+  t.mock.method(Capacitor, "getPlatform", () => "android");
+  clearNativeFeedback();
+  t.after(clearNativeFeedback);
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    message: "private field permits at most 1 occurrence(s), not 2",
+  }, { status: 422 }));
+  await assert.rejects(saveDraftReport("token", reportId, {
+    commandId: crypto.randomUUID(), expectedRevision: 1, authorId: crypto.randomUUID(), deviceId: "test",
+    clientTime: new Date().toISOString(), groups: [], occurrences: [],
+  }), DraftSaveRejectedError);
+  const events = nativeFeedbackSnapshot();
+  assert.equal(events[0]?.operation, "draft-save");
+  assert.equal(events[0]?.code, "DRAFT_CARDINALITY");
+  assert.doesNotMatch(JSON.stringify(events), /private field/);
 });
 
 test("draft save conflicts expose only a privacy-safe category", async (t) => {

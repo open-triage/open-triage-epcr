@@ -4,7 +4,7 @@ import test from "node:test";
 import { compileValidationRule, compiledValidationBundleSha256, type ClinicalFormConfiguration } from "@open-triage/contracts";
 import { shippedWestDefinition } from "../../../defines/decision_support/west-localization.mjs";
 import { finalizeSyntheticVitals, validationProblems } from "@open-triage/contracts/synthetic-record-generator";
-import { populateSyntheticRecord } from "../app/populate-synthetic-record";
+import { populateSyntheticRecord, regenerateRejectedPopulate } from "../app/populate-synthetic-record";
 import { syntheticEncounter } from "../app/standard-encounter";
 import { clearStationaryDemoData } from "../app/stationary-demo-data";
 import { hasDemoProvenance } from "../app/demo-provenance";
@@ -417,4 +417,19 @@ test("Populate and recovery finalize generator-owned WEST sets with the same sta
   assert.ok(root.documentedTime && root.decisionSupportCalculation);
   assert.ok(saved.occurrences.filter(value => value.elementId.startsWith("west.opentriage.org."))
     .every(value => value.provenanceKind === "demo" && value.groupInstanceId === root.id));
+});
+
+
+test("retry rebuilds rejected generated values from the accepted draft and retains clinician-owned edits", () => {
+  const { document, configuration } = fixture();
+  const project = (value: Parameters<typeof populateSyntheticRecord>[0]) => encounterDocumentToDraftMutations(document.encounter.id, value);
+  const populated = populateSyntheticRecord(document, configuration, now);
+  const generated = recoveryMutationBatches(project(populated), project(document)).find(batch => batch.demoAction === "populate")!;
+  const command = { ...generated, authorId: "clinician", deviceId: "web", commandId: "rejected",
+    expectedRevision: 1, clientTime: now.toISOString(), occurrences: generated.occurrences.map(value =>
+      value.elementId === "eVitals.10" ? { ...value, value: { kind: "text" as const, value: "invalid" } } : value) };
+  assert.deepEqual(regenerateRejectedPopulate(document, configuration, command), populated);
+  assert.equal(regenerateRejectedPopulate(document, configuration, { ...command, occurrences: [
+    ...command.occurrences, { ...command.occurrences[0]!, provenanceKind: "clinician" },
+  ] }), null);
 });

@@ -112,6 +112,8 @@ test("a corrected edit can drain a validation-rejected draft queue", async ({ pa
   await page.goto("/__medication-harness");
   await page.getByRole("button", { name: "Change medication" }).click();
   await expect(page.getByLabel("Sync status")).toHaveText("Conflict");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByLabel("Sync status")).toHaveText("Conflict");
   await page.getByRole("button", { name: "Correct medication" }).click();
   await expect(page.getByLabel("Sync status")).toHaveText("Saved");
   expect(values).toEqual(["7052", "1191"]);
