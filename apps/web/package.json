@@ -29,22 +29,22 @@
     "@open-triage/contracts": "0.2.1",
     "next": "^16.5.1",
     "qrcode": "1.5.4",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
-    "@playwright/test": "^1.63.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.18.0",
     "@types/qrcode": "1.5.6",
-    "@types/react": "^19.1.12",
-    "@types/react-dom": "^19.1.9",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "esbuild": "^0.25.9",
+    "esbuild": "^0.28.2",
     "eslint": "^9.35.0",
     "eslint-config-next": "^16.5.1",
-    "tsx": "^4.20.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2"
   }
 }
