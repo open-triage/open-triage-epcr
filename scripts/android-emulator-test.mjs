@@ -26,8 +26,12 @@ import { runReportRecoveryJourney } from './android/report-journey.mjs';
 import { createTlsFixtures } from './android/tls-fixtures.mjs';
 import { runTlsJourney } from './android/tls-journey.mjs';
 import { androidTestScope } from './android/test-scope.mjs';
+import { verifyAudioToolchain } from './audio-toolchain.mjs';
 
 const scope=androidTestScope(process.argv);
+if (!process.argv.some(arg => ['--external-apis', '--oidc-only', '--agency-only'].includes(arg))) {
+  verifyAudioToolchain();
+}
 const root = resolve(import.meta.dirname, '..'), directory = await mkdtemp(join(tmpdir(), 'open-triage-android-'));
 const docker = process.env.DOCKER_COMMAND || 'docker', container = `open-triage-android-${randomUUID()}`;
 const adb = join(process.env.ANDROID_HOME ?? process.env.ANDROID_SDK_ROOT ?? '', 'platform-tools/adb');

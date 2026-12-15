@@ -30,11 +30,15 @@ jobs:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
           log-accepted-android-sdk-licenses: false
       - run: npm ci
+      - name: Install audio tools for the synthetic API
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run build -w @open-triage/contracts
       - name: Verify Android fixture and workflow contracts
         run: node --test tests/android-*.test.mjs
       - name: Build real synthetic API
         run: npm run build -w @open-triage/api
+      - name: Verify the synthetic API can normalize and decode real audio
+        run: node --test apps/api/tests/report-audio-codecs.test.mjs
       - name: Verify report setup for both synthetic agencies
         run: node --test scripts/android/report-fixture.test.mjs
       - name: Build and validate connection bootstrap APK

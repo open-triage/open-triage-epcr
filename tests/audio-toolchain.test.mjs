@@ -44,3 +44,14 @@ test('real invalid executable is rejected and preflight precedes long suites', a
   const source = await readFile(new URL('../scripts/check-ci.mjs', import.meta.url), 'utf8');
   assert(source.indexOf('verifyAudioToolchain();') < source.indexOf('npm(["run", "check:workflows"]'));
 });
+
+test('Android recording journeys check host audio tools before touching a device', () => {
+  for (const flags of [[], ['--report-only'], ['--tls-only'], ['--pdf-clinical-only']]) {
+    const result = spawnSync(process.execPath, ['scripts/android-emulator-test.mjs', '--skip-build', ...flags], {
+      env: { ...process.env, ANDROID_HOME: '/missing-sdk', FFMPEG_PATH: '/missing-ffmpeg' },
+      encoding: 'utf8', timeout: 15_000,
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /Audio preflight requires a working ffmpeg/);
+  }
+});

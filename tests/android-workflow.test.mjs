@@ -48,6 +48,10 @@ test('Android PR validation uses the same compile SDK, native build and minimum-
   assert(steps.findIndex(step => step.run === 'node --test tests/android-*.test.mjs') < steps.findIndex(step => step.run === 'npm run android:build'));
   assert(steps.some(step => step.run === 'node --test tests/android-*.test.mjs'));
   const emulator = steps.find(step => step.uses?.startsWith('reactivecircus/android-emulator-runner@'));
+  const apiBuild = steps.findIndex(step => step.run === 'npm run build -w @open-triage/api');
+  const codecs = steps.findIndex(step => step.run === 'node --test apps/api/tests/report-audio-codecs.test.mjs');
+  assert(apiBuild >= 0 && apiBuild < codecs && codecs < steps.indexOf(emulator),
+    'Exercise real recording conversion with the built API before starting the emulator');
   assert.equal(String(emulator.with['api-level']), minimum);
   assert.equal(emulator.with.script, 'npm run android:test -- --skip-build');
   assert.equal(workflow.on.pull_request, null, 'Validate PRs against every target branch');

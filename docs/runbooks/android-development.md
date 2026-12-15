@@ -38,7 +38,9 @@ npm run check:ci
 npm run android:test
 ```
 
-`android:test` requires Docker, OpenSSL and an already booted Android 13+ emulator.
+`android:test` requires Docker, OpenSSL, [FFmpeg and FFprobe](local-development.md#before-pushing-cicd-fixes)
+and an already booted Android 13+ emulator. The harness checks the audio tools
+before starting a local API for recording tests.
 For example, create an AVD from `system-images;android-33;google_apis;x86_64` and
 start it with `emulator -avd <name> -no-snapshot -no-audio -gpu swiftshader_indirect`.
 Wait for `adb shell getprop sys.boot_completed` to report `1`.

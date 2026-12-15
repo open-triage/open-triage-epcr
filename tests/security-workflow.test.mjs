@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { load } from 'js-yaml';
 import { reviewReport } from '../scripts/security-scan.mjs';
@@ -59,15 +59,34 @@ test('required validation covers every scheduled scan and checks immutable image
   assert(composite.runs.steps.some(step => step.uses?.startsWith('actions/upload-artifact@') && step.if === 'always()'));
 });
 
-test('dependency updates cover all four ecosystems and audio checks have a system toolchain', async () => {
+test('dependency updates cover all four ecosystems', async () => {
   const dependabot = await yaml('dependabot.yml');
   assert.deepEqual(Object.fromEntries(dependabot.updates.map(item => [item['package-ecosystem'], item.directory])),
     { npm: '/', docker: '/deploy/docker', gradle: '/android', 'github-actions': '/' });
-  for (const file of ['demo-validation', 'database-postgresql', 'android-release']) {
-    for (const job of Object.values((await yaml('workflows/' + file + '.yml')).jobs)) {
-      const steps = job.steps ?? [];
-      const index = steps.findIndex(step => /^(npm test|npm run check:ci|npm run test:integration -w @open-triage\/api)$/.test(step.run));
-      if (index >= 0) assert(steps.slice(0, index).some(step => /apt-get install .*\bffmpeg\b/.test(step.run)), file);
+});
+
+function checkAudioDependencies(steps, label) {
+  for (const [index, step] of steps.entries()) {
+    const command = step.run ?? step.with?.script ?? '';
+    const suite = /(?:^|[;&|\n])\s*npm\s+(?:test|run\s+(?:check:ci|android:test|test:integration -w @open-triage\/api))(?=\s|$)/m;
+    if (!suite.test(command) && !command.startsWith('node --test apps/api/tests/report-audio-codecs.test.mjs')) continue;
+    assert(steps.slice(0, index).some(prerequisite =>
+      /apt-get install .*\bffmpeg\b/.test(prerequisite.run) &&
+      (prerequisite.if === undefined || prerequisite.if === step.if)), `${label}: install FFmpeg before audio tests`);
+  }
+}
+
+test('host API and Android emulator jobs install FFmpeg before running audio tests', async () => {
+  for (const file of await readdir(new URL('../.github/workflows/', import.meta.url))) {
+    if (!/\.ya?ml$/.test(file)) continue;
+    for (const [name, job] of Object.entries((await yaml('workflows/' + file)).jobs)) {
+      checkAudioDependencies(job.steps ?? [], `${file}/${name}`);
     }
   }
+  const install = { run: 'sudo apt-get install -y ffmpeg' };
+  const emulator = { with: { script: 'npm run android:test -- --skip-build' } };
+  for (const steps of [[emulator], [emulator, install], [{ ...install, if: 'false' }, emulator]]) {
+    assert.throws(() => checkAudioDependencies(steps, 'emulator'), /install FFmpeg/);
+  }
+  checkAudioDependencies([install, emulator], 'emulator');
 });
