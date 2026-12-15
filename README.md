@@ -253,6 +253,8 @@ The product requirements documents are indexed in
 
 1. Install Node.js (22.x from 22.13.0, or 24.11.0 and newer), Docker Desktop (or a Docker engine), and the
    [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
+   Install your system's FFmpeg package for audio uploads and tests. It must include
+   both `ffmpeg` and `ffprobe`.
 2. Run `npm ci`, copy `.env.example` to `.env.local`, and configure the private
    database and installation keys.
 3. On a fresh machine, run `supabase start` from the repository root and complete

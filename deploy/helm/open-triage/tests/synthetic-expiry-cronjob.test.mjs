@@ -23,7 +23,7 @@ test("the server purge runs every minute with overlap forbidden", () => {
   assert.match(output, /name: open-triage-synthetic-expiry/);
   assert.match(output, /schedule: "\* \* \* \* \*"/);
   assert.match(output, /concurrencyPolicy: Forbid/);
-  assert.match(output, /command: \["npm", "run", "purge:synthetic", "-w", "@open-triage\/database"\]/);
+  assert.match(output, /command: \["node", "--run", "purge:synthetic"\]/);
   assert.match(output, /image: "registry\.example\/open-triage-api:expiry-sha"/);
   assert.match(output, /secretKeyRef: \{ name: retention-database, key: DATABASE_URL \}/);
 });

@@ -32,10 +32,48 @@ test("production render passes restricted workload, database, image and Contour 
 });
 
 test("digest pinning applies to the API and every operational workload", () => {
-  const objects = render("--set", `api.image.digest=${digest},web.image.digest=${digest}`);
+  const webDigest = `sha256:${"b".repeat(64)}`;
+  const objects = render("--set", `api.image.digest=${digest},web.image.digest=${webDigest}`);
   const contract = deploymentContract(objects);
-  assert.equal(contract.images.size, 2);
-  for (const image of contract.images) assert.ok(image.endsWith(`@${digest}`));
+  assert.deepEqual(contract.images, new Set([`registry.agency.test/api@${digest}`, `registry.agency.test/web@${webDigest}`]));
+});
+
+test("the example chart never defaults to a mutable latest image", () => {
+  const example = fileURLToPath(new URL("../installation.example.values.yaml", import.meta.url));
+  const objects = loadAll(execFileSync("helm", ["template", "open-triage", chart, "--values", example], { encoding: "utf8" }));
+  const pods = objects.filter(Boolean).map(podSpec).filter(Boolean);
+  assert.ok(pods.length);
+  for (const pod of pods) for (const container of pod.containers) {
+    assert.match(container.image, /:REPLACE_WITH_RELEASE_TAG$/);
+  }
+});
+
+test("read-only workloads retain writable scratch, local definitions and optional pairing CA", () => {
+  for (const extra of [[], ["--set", "api.pairingCa.configMapName=pairing-test"]]) {
+    let jobs = 0;
+    for (const pod of render(...extra).map(podSpec).filter(Boolean)) {
+      for (const container of pod.containers) {
+        assert.equal(container.securityContext.readOnlyRootFilesystem, true, container.name);
+        assert.equal(container.command?.includes("npm") ?? false, false);
+        if (container.command?.includes("--run")) {
+          assert.equal(container.workingDir, "/workspace/packages/database");
+          assert.equal(container.command[0], "node");
+          jobs++;
+        }
+        const mounts = (container.volumeMounts ?? []).filter(mount => !mount.readOnly);
+        const expected = {
+          api: ["/tmp", "/workspace/defines/catalog/local", "/workspace/defines/forms/local", "/workspace/defines/validation/local"],
+          web: ["/tmp", "/etc/nginx/conf.d"],
+        };
+        assert.deepEqual(mounts.map(mount => mount.mountPath), expected[container.name] ?? []);
+        for (const mount of mounts) assert.ok(pod.volumes.find(volume => volume.name === mount.name)?.emptyDir);
+        if (container.name === "api" && extra.length) {
+          assert.equal(container.volumeMounts.find(mount => mount.name === "pairing-ca").readOnly, true);
+        }
+      }
+    }
+    assert.equal(jobs, 4);
+  }
 });
 
 test("Android approval is explicit installation-wide API configuration and is not a web client setting", () => {
@@ -52,6 +90,9 @@ test("preflight blocks demo/managed secrets, unsafe pods and synthetic bootstrap
   assert.throws(() => deploymentContract(render("--set", "web.replicas=1")), /at least 2/);
   assert.throws(() => deploymentContract(render("--set", "migration.bootstrapSynthetic=true")), /bootstrapSynthetic/);
   assert.throws(() => deploymentContract(render("--set", "podSecurityContext.runAsNonRoot=false")), /non-root/);
+  for (const component of ["web", "api"]) {
+    assert.throws(() => deploymentContract(render("--set", `${component}.securityContext.readOnlyRootFilesystem=false`)), /read-only/);
+  }
   assert.throws(() => deploymentContract([...render(), { kind: "Secret" }]), /cluster-owned/);
 });
 

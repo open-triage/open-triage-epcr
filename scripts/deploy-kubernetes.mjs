@@ -58,6 +58,7 @@ export function deploymentContract(objects) {
     for (const container of [...(pod.initContainers ?? []), ...(pod.containers ?? [])]) {
       const security = container.securityContext;
       if (security?.allowPrivilegeEscalation !== false || !security?.capabilities?.drop?.includes("ALL") || !(security?.runAsUser > 0)) throw new Error(`${object.metadata.name} must use restricted container security and an explicit non-root UID.`);
+      if (security.readOnlyRootFilesystem !== true) throw new Error(`${object.metadata.name} must use a read-only root filesystem.`);
       if (placeholder(container.image) || (!/@sha256:[a-f0-9]{64}$/.test(container.image) && !/:[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(container.image)) || /:latest$/.test(container.image)) throw new Error("Set real image repositories and immutable release tags or sha256 digests before deployment.");
       images.add(container.image);
       if ([...(container.command ?? []), ...(container.args ?? [])].some((arg) => /synthetic/.test(arg)) && container.name !== "synthetic-expiry") throw new Error("Disable migration.bootstrapSynthetic for production installation.");

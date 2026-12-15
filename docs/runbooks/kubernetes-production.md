@@ -194,6 +194,15 @@ Chart 0.2.0 needs the rebuilt web image, which listens on 8080 using
 [unprivileged nginx](https://github.com/nginx/docker-nginx-unprivileged).
 Earlier images listening on port 80 are incompatible.
 
+Deploy chart 0.2.9 or later together with the package-manager-free API image.
+Set both image digests or supply immutable release tags. The chart defaults
+are placeholders. The demo workflow deploys by the verified image digests.
+The chart uses Node's built-in script runner for operational jobs. Inside the
+image, run database package scripts from `/workspace/packages/database` with
+`node --run NAME`. Use `--` before script arguments. Local development still
+uses npm workspaces. The chart mounts scratch space and the three local
+definition directories as ephemeral volumes on a read-only root filesystem.
+
 Create `registry-pull` using a read-only Harbor robot account's protected Docker
 config file; use a file prepared by your secret manager rather than putting a
 password on the command line:
@@ -274,9 +283,9 @@ kubectl --context "$OT_CONTEXT" -n "$OT_NAMESPACE" apply \
 kubectl --context "$OT_CONTEXT" -n "$OT_NAMESPACE" wait \
   --for=condition=Ready pod/open-triage-installation-setup --timeout=180s
 kubectl --context "$OT_CONTEXT" -n "$OT_NAMESPACE" exec open-triage-installation-setup -- \
-  npm run migrate:runtime -w @open-triage/database
+  node packages/database/scripts/migrate.mjs
 kubectl --context "$OT_CONTEXT" -n "$OT_NAMESPACE" exec open-triage-installation-setup -- \
-  npm run provision:workload-logins -w @open-triage/database
+  node packages/database/scripts/provision-workload-logins.mjs
 ```
 
 Migration creates the portable roles before provisioning grants them to distinct
@@ -301,7 +310,7 @@ sessions. Bootstrap the owner with an interactive, non-echoed temporary password
 
 ```sh
 kubectl --context "$OT_CONTEXT" -n "$OT_NAMESPACE" exec -it open-triage-installation-setup -- \
-  npm run identity:account:runtime -w @open-triage/api -- bootstrap-owner \
+  node apps/api/dist/identity/identity-account.cli.entry.js bootstrap-owner \
   --username YOUR_OWNER_USERNAME \
   --display-name 'Installation owner' --operator-id YOUR_CHANGE_RECORD
 ```

@@ -16,10 +16,6 @@ type Probe = { format?: { duration?: string }; streams?: Array<{ codec_name?: st
 
 export type NormalizedAudio = { bytes: Buffer; durationMilliseconds: number };
 
-function missingExecutable(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
-}
-
 @Injectable()
 export class ReportAudioNormalizer {
   async normalize(source: Buffer, sourceContentType: ReportAudioSourceContentType): Promise<NormalizedAudio> {
@@ -62,29 +58,13 @@ export class ReportAudioNormalizer {
   }
 
   protected async ffmpegOutput(args: readonly string[]): Promise<string> {
-    const configured = process.env.FFMPEG_PATH;
-    try {
-      return (await run(configured || "ffmpeg", args, { timeout: 45_000, maxBuffer: 2 * 1024 * 1024 })).stdout;
-    } catch (error) {
-      if (configured || !missingExecutable(error)) throw error;
-      const fallback = (await import("ffmpeg-static")).default as unknown as string | null;
-      if (!fallback) throw error;
-      return (await run(fallback, args, { timeout: 45_000, maxBuffer: 2 * 1024 * 1024 })).stdout;
-    }
+    return (await run(process.env.FFMPEG_PATH || "ffmpeg", args, { timeout: 45_000, maxBuffer: 2 * 1024 * 1024 })).stdout;
   }
 
   protected async probe(path: string): Promise<Probe> {
     const args = ["-v", "error", "-protocol_whitelist", "file,pipe",
       "-show_entries", "format=duration:stream=codec_name,codec_type,channels", "-of", "json", path];
-    const configured = process.env.FFPROBE_PATH;
-    let stdout: string;
-    try {
-      ({ stdout } = await run(configured || "ffprobe", args, { timeout: 15_000, maxBuffer: 256 * 1024 }));
-    } catch (error) {
-      if (configured || !missingExecutable(error)) throw error;
-      const fallback = (await import("ffprobe-static")).default.path;
-      ({ stdout } = await run(fallback, args, { timeout: 15_000, maxBuffer: 256 * 1024 }));
-    }
+    const { stdout } = await run(process.env.FFPROBE_PATH || "ffprobe", args, { timeout: 15_000, maxBuffer: 256 * 1024 });
     return JSON.parse(stdout) as Probe;
   }
 

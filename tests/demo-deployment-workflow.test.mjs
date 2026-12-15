@@ -31,9 +31,19 @@ test("deployment values come only from a verified image manifest", () => {
   assert.deepEqual(deploymentValues(manifest, { owner: "open-triage", sha }), {
     "api-repository": "ghcr.io/open-triage/open-triage-api",
     "api-tag": sha,
+    "api-digest": manifest.images.api.digest,
     "web-repository": "ghcr.io/open-triage/open-triage-web",
     "web-tag": sha,
+    "web-digest": manifest.images.web.digest,
   });
+  assert.throws(
+    () => deploymentValues({ ...manifest, images: { ...manifest.images, api: identity("web") } }, { owner: "open-triage", sha }),
+    /wrong image for api/,
+  );
+  assert.throws(
+    () => deploymentValues({ ...manifest, images: { ...manifest.images, web: { ...identity("web"), digest: "" } } }, { owner: "open-triage", sha }),
+    /digest/,
+  );
   assert.throws(
     () => deploymentValues({ ...manifest, sourceCommit: "f".repeat(40) }, { owner: "open-triage", sha }),
     /source commit/,
@@ -67,6 +77,8 @@ test("deployment verifies the run manifest and uses a bounded atomic Helm rollou
   assert.match(deploy, /--values "\$\{\{ runner\.temp \}\}\/installation\/installation\.values\.json"/);
   assert.match(deploy, /api\.image\.tag="\$\{\{ steps\.images\.outputs\.api-tag \}\}"/);
   assert.match(deploy, /web\.image\.tag="\$\{\{ steps\.images\.outputs\.web-tag \}\}"/);
+  assert.match(deploy, /api\.image\.digest="\$\{\{ steps\.images\.outputs\.api-digest \}\}"/);
+  assert.match(deploy, /web\.image\.digest="\$\{\{ steps\.images\.outputs\.web-digest \}\}"/);
   assert.match(deploy, /kubectl logs "\$pod"[\s\S]*--follow --pod-running-timeout=9m/);
   assert.match(deploy, /helm_status=\$\?/);
   assert.match(deploy, /exit "\$helm_status"/);

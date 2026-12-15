@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 
 WORKDIR /workspace
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -16,14 +16,8 @@ COPY defines/catalog defines/catalog
 COPY defines/decision_support defines/decision_support
 RUN npm run build -w @open-triage/contracts && npm run build -w @open-triage/api
 
-FROM node:22-bookworm-slim AS runtime
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
-
+FROM node:22-alpine3.24@sha256:c61d3350ca158f233d0089b94230c2225bbad04cf25d7c7b9f7dd1a113ff8a75 AS dependencies
 WORKDIR /workspace
-ENV NODE_ENV=production
-ENV PORT=3001
 
 # Install only the three workspaces used by the API and its operational database jobs.
 # The web workspace and every development dependency remain in the build stage.
@@ -35,8 +29,18 @@ RUN npm ci --omit=dev \
       --workspace @open-triage/api \
       --workspace @open-triage/contracts \
       --workspace @open-triage/database \
-      --include-workspace-root=false \
-    && npm cache clean --force
+      --include-workspace-root=false
+
+# Copy the Node executable and production dependencies without npm, Corepack or Yarn.
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates ffmpeg libstdc++ tzdata \
+    && addgroup -g 1000 node && adduser -D -u 1000 -G node node
+COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
+WORKDIR /workspace
+ENV NODE_ENV=production
+ENV PORT=3001
+COPY --from=dependencies /workspace/ ./
 
 # Compiled application and contract runtime.
 COPY --from=build /workspace/apps/api/dist apps/api/dist

@@ -51,8 +51,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install runtime log rotation test dependency
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends logrotate
+      - name: Install log rotation and audio test dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends logrotate ffmpeg
       - name: Validate all GitHub workflow expressions and contexts
         run: npm run check:workflows
       - run: npm ci
@@ -113,7 +113,7 @@ jobs:
           -t open-triage-web:runtime-validation .
       - name: Verify public UI resources through the runtime web server
         run: |
-          docker run --detach --name web-shell-validation -p 127.0.0.1:3110:8080 open-triage-web:runtime-validation
+          docker run --detach --read-only --tmpfs /tmp:uid=101 --tmpfs /etc/nginx/conf.d:uid=101 --cap-drop ALL --name web-shell-validation -p 127.0.0.1:3110:8080 open-triage-web:runtime-validation
           trap 'docker rm -f web-shell-validation' EXIT
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:3110/ > /dev/null; then break; fi
@@ -152,12 +152,19 @@ jobs:
           ref: ${{ inputs.deployment_revision || github.sha }}
       - name: Build the API runtime image
         run: docker build -f deploy/docker/api.Dockerfile -t "$API_RUNTIME_IMAGE" .
+      - name: Check image and audio codecs in the production runtime
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp:uid=1000 --cap-drop ALL \
+            -v "$PWD/apps/api/tests:/workspace/apps/api/tests:ro" "$API_RUNTIME_IMAGE" \
+            node --test apps/api/tests/report-audio-codecs.test.mjs
+          docker run --rm --network none --read-only "$API_RUNTIME_IMAGE" \
+            node -e "require('sharp')({create:{width:8,height:8,channels:3,background:'white'}}).jpeg().toBuffer().then(bytes => require('node:assert')(bytes.length))"
       - name: Run migrations from the runtime image
         run: >-
-          docker run --rm --network host
+          docker run --rm --read-only --network host --workdir /workspace/packages/database
           -e DATABASE_URL
           "$API_RUNTIME_IMAGE"
-          npm run migrate:runtime -w @open-triage/database
+          node --run migrate:runtime
       - name: Create the ordinary fixture-test organization
         run: >-
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c
@@ -165,22 +172,22 @@ jobs:
           values ('32000000-0000-4000-8000-000000000001', 'Demonstration EMS', 'UTC')"
       - name: Explicitly load the fixture catalog from the runtime image
         run: >-
-          docker run --rm --network host
+          docker run --rm --read-only --network host --workdir /workspace/packages/database
           -e DATABASE_URL
           "$API_RUNTIME_IMAGE"
-          npm run load:catalog -w @open-triage/database
+          node --run load:catalog
       - name: Run the fixture account bootstrap from the runtime image
         run: >-
-          docker run --rm --network host
+          docker run --rm --read-only --network host --workdir /workspace/packages/database
           -e DATABASE_URL
           -e PATIENT_KEY_INSTALLATION_ID
           -e PATIENT_KEY_VERSION
           -e PATIENT_KEY_SECRET_BASE64
           "$API_RUNTIME_IMAGE"
-          npm run bootstrap:synthetic:runtime -w @open-triage/database
+          node --run bootstrap:synthetic:runtime
       - name: Start the pruned API
         run: >-
-          docker run --detach --name open-triage-api-runtime --network host
+          docker run --detach --name open-triage-api-runtime --network host --read-only --tmpfs /tmp:uid=1000 --cap-drop ALL
           -e DATABASE_URL
           -e PATIENT_KEY_INSTALLATION_ID
           -e PATIENT_KEY_VERSION
@@ -201,6 +208,9 @@ jobs:
       - name: Inspect dependencies and operational assets
         run: |
           docker run --rm "$API_RUNTIME_IMAGE" sh -ec '
+            for tool in npm yarn corepack; do
+              if command -v "$tool"; then exit 1; fi
+            done
             for package in typescript @nestjs/cli next react concurrently tsx eslint; do
               test ! -e "/workspace/node_modules/$package"
             done
@@ -230,7 +240,13 @@ jobs:
           ref: ${{ inputs.deployment_revision || github.sha }}
       - uses: azure/setup-helm@v5
         with:
-          version: v3.19.0
+          version: v3.22.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --workspaces=false --ignore-scripts --no-audit
+      - name: Test rendered deployment and maintenance jobs
+        run: npm run test:helm
       - name: Lint chart
         run: >-
           helm lint deploy/helm/open-triage
@@ -287,7 +303,7 @@ jobs:
         run: node scripts/installation-values.mjs --output "${{ runner.temp }}/installation.values.json"
       - uses: azure/setup-helm@v5
         with:
-          version: v3.19.0
+          version: v3.22.2
       - name: Validate the actual installation configuration
         run: |
           helm lint deploy/helm/open-triage --values "${{ runner.temp }}/installation.values.json"
@@ -439,7 +455,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@v5
         with:
-          version: v3.19.0
+          version: v3.22.2
       - name: Install doctl with scoped demo credentials
         uses: digitalocean/action-doctl@v2
         with:
@@ -494,8 +510,10 @@ jobs:
             --history-max 10 \
             --set-string api.image.repository="${{ steps.images.outputs.api-repository }}" \
             --set-string api.image.tag="${{ steps.images.outputs.api-tag }}" \
+            --set-string api.image.digest="${{ steps.images.outputs.api-digest }}" \
             --set-string web.image.repository="${{ steps.images.outputs.web-repository }}" \
-            --set-string web.image.tag="${{ steps.images.outputs.web-tag }}"
+            --set-string web.image.tag="${{ steps.images.outputs.web-tag }}" \
+            --set-string web.image.digest="${{ steps.images.outputs.web-digest }}"
           helm_status=$?
           set -e
           kill "$monitor_pid" 2>/dev/null || true

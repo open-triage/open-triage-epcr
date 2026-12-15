@@ -2,12 +2,13 @@ web:
   strategy: Recreate
   image:
     repository: ghcr.io/open-triage/open-triage-web
-    tag: latest
+    tag: REPLACE_WITH_RELEASE_TAG
     digest: ""
     pullPolicy: IfNotPresent
   replicas: 1
   securityContext:
     runAsUser: 101
+    readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
     capabilities: { drop: [ALL] }
   host: epcr.example.com
@@ -19,12 +20,13 @@ api:
   strategy: Recreate
   image:
     repository: ghcr.io/open-triage/open-triage-api
-    tag: latest
+    tag: REPLACE_WITH_RELEASE_TAG
     digest: ""
     pullPolicy: IfNotPresent
   replicas: 1
   securityContext:
     runAsUser: 1000
+    readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
     capabilities: { drop: [ALL] }
   host: api.epcr.example.com

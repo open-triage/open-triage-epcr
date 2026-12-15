@@ -70,12 +70,16 @@ spec:
             - name: PAIRING_CA_FILE
               value: /etc/open-triage/pairing/ca.pem
             {{- end }}
-          {{- if .Values.api.pairingCa.configMapName }}
           volumeMounts:
+            - { name: scratch, mountPath: /tmp }
+            {{- range list "catalog" "forms" "validation" }}
+            - { name: local-{{ . }}, mountPath: /workspace/defines/{{ . }}/local }
+            {{- end }}
+            {{- if .Values.api.pairingCa.configMapName }}
             - name: pairing-ca
               mountPath: /etc/open-triage/pairing
               readOnly: true
-          {{- end }}
+            {{- end }}
           readinessProbe:
             httpGet: { path: /api/health, port: http }
           startupProbe:
@@ -85,15 +89,19 @@ spec:
           livenessProbe:
             httpGet: { path: /api/health, port: http }
           resources: {{- toYaml .Values.api.resources | nindent 12 }}
-      {{- if .Values.api.pairingCa.configMapName }}
       volumes:
+        - { name: scratch, emptyDir: {} }
+        {{- range list "catalog" "forms" "validation" }}
+        - { name: local-{{ . }}, emptyDir: {} }
+        {{- end }}
+        {{- if .Values.api.pairingCa.configMapName }}
         - name: pairing-ca
           configMap:
             name: {{ .Values.api.pairingCa.configMapName | quote }}
             items:
               - key: {{ .Values.api.pairingCa.key | quote }}
                 path: ca.pem
-      {{- end }}
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service

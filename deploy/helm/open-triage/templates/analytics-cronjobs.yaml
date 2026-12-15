@@ -27,7 +27,8 @@ spec:
               image: {{ include "open-triage.image" .Values.api.image | quote }}
               imagePullPolicy: {{ .Values.api.image.pullPolicy }}
               securityContext: {{- toYaml .Values.api.securityContext | nindent 16 }}
-              command: ["npm", "run", "project", "-w", "@open-triage/database"]
+              workingDir: /workspace/packages/database
+              command: ["node", "--run", "project"]
               env:
                 - name: DATABASE_URL
                   valueFrom: { secretKeyRef: { name: {{ include "open-triage.workloadSecretName" (dict "root" . "workload" "analytics-projector" "config" .Values.secrets.analyticsProjector) }}, key: DATABASE_URL } }
@@ -65,7 +66,8 @@ spec:
               image: {{ include "open-triage.image" .Values.api.image | quote }}
               imagePullPolicy: {{ .Values.api.image.pullPolicy }}
               securityContext: {{- toYaml .Values.api.securityContext | nindent 16 }}
-              command: ["npm", "run", "project:health", "-w", "@open-triage/database"]
+              workingDir: /workspace/packages/database
+              command: ["node", "--run", "project:health"]
               env:
                 - name: DATABASE_URL
                   valueFrom: { secretKeyRef: { name: {{ include "open-triage.workloadSecretName" (dict "root" . "workload" "analytics-health" "config" .Values.secrets.analyticsHealth) }}, key: DATABASE_URL } }

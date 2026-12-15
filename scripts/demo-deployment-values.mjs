@@ -14,9 +14,11 @@ export function deploymentValues(manifest, { owner, sha }) {
   const values = {};
   for (const component of DEMO_IMAGE_COMPONENTS) {
     const identity = validateImageIdentity(manifest.images?.[component], { owner, sha });
+    if (identity.component !== component) throw new Error(`Deployment manifest has the wrong image for ${component}`);
     const separator = identity.tag.lastIndexOf(":");
     values[`${component}-repository`] = identity.tag.slice(0, separator);
     values[`${component}-tag`] = identity.tag.slice(separator + 1);
+    values[`${component}-digest`] = identity.digest;
   }
   return values;
 }

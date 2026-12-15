@@ -43,8 +43,8 @@ test("the canonical render preserves both analytics workloads", () => {
   assert.equal(output.match(/imagePullPolicy: Always/g)?.length, 2);
   assert.equal(output.match(/secretKeyRef: \{ name: projector-database, key: DATABASE_URL \}/g)?.length, 1);
   assert.equal(output.match(/secretKeyRef: \{ name: health-database, key: DATABASE_URL \}/g)?.length, 1);
-  assert.match(output, /command: \["npm", "run", "project", "-w", "@open-triage\/database"\]/);
-  assert.match(output, /command: \["npm", "run", "project:health", "-w", "@open-triage\/database"\]/);
+  assert.match(output, /command: \["node", "--run", "project"\]/);
+  assert.match(output, /command: \["node", "--run", "project:health"\]/);
   assert.match(output, /ANALYTICS_PROJECTOR_BATCH_SIZE\n\s+value: "500"/);
   assert.match(output, /ANALYTICS_PROJECTOR_MAX_ATTEMPTS\n\s+value: "12"/);
   assert.match(output, /ANALYTICS_PROJECTOR_FRESHNESS_TARGET_SECONDS\n\s+value: "300"/);

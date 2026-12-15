@@ -17,7 +17,7 @@ test("migration Job gates install and upgrade before application rollout", () =>
   assert.match(job, /"helm\.sh\/hook": pre-install,pre-upgrade/);
   assert.match(job, /"helm\.sh\/hook-weight": "-5"/);
   assert.match(job, /backoffLimit: 0/);
-  assert.match(job, /command: \["npm", "run", "migrate:runtime", "-w", "@open-triage\/database"\]/);
+  assert.match(job, /command: \["node", "--run", "migrate:runtime"\]/);
   assert.match(job, /secretKeyRef: \{ name: open-triage-migration-database, key: DATABASE_URL \}/);
 });
 
@@ -38,7 +38,7 @@ test("demo deployment restores its idempotent synthetic installation before roll
   const output = render("--values", fileURLToPath(new URL("../installation.example.values.yaml", import.meta.url)));
   const job = output.slice(output.indexOf("# Source: open-triage/templates/migration-job.yaml"));
 
-  assert.match(job, /command: \["npm", "run", "install:synthetic:runtime", "-w", "@open-triage\/database"\]/);
+  assert.match(job, /command: \["node", "--run", "install:synthetic:runtime"\]/);
   assert.match(job, /name: PGOPTIONS\n\s+value: "-c lock_timeout=45s -c statement_timeout=8min"/);
   assert.match(job, /requests:\n\s+cpu: 10m\n\s+memory: 64Mi/);
 });

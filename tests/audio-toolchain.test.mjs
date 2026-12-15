@@ -7,25 +7,28 @@ import { verifyAudioToolchain } from '../scripts/audio-toolchain.mjs';
 const missing = { error: { code: 'ENOENT' }, status: null };
 const version = name => ({ status: 0, stdout: `${name} version synthetic\n` });
 
-test('system audio tools do not require bundled executables', () => {
+test('audio tools use the system installation by default', () => {
   const seen = [];
-  verifyAudioToolchain({ env: {}, execute: name => { seen.push(name); return version(name); }, bundled: () => assert.fail('Unexpected fallback') });
+  verifyAudioToolchain({ env: {}, execute: name => { seen.push(name); return version(name); } });
   assert.deepEqual(seen, ['ffmpeg', 'ffprobe']);
 });
 
-test('missing PATH tools use the installed package executable', () => {
-  const seen = [];
-  verifyAudioToolchain({ env: {}, execute: name => { seen.push(name); return name.startsWith('/bundled/') ? version(name.split('/').at(-1)) : missing; }, bundled: name => `/bundled/${name}` });
-  assert.deepEqual(seen, ['ffmpeg', '/bundled/ffmpeg', 'ffprobe', '/bundled/ffprobe']);
-});
-
-test('a present package with missing binary fails early with rebuild instructions', () => {
-  assert.throws(() => verifyAudioToolchain({ env: {}, execute: () => missing, bundled: () => '/package-without-binary/ffmpeg' }), /npm rebuild ffmpeg-static ffprobe-static/);
+test('missing audio tools fail early without installing or running bundled binaries', async () => {
+  for (const name of ['ffmpeg', 'ffprobe']) {
+    const seen = [];
+    assert.throws(() => verifyAudioToolchain({ env: {}, execute(command) {
+      seen.push(command);
+      return command === name ? missing : version(command);
+    } }), new RegExp(`Install the system FFmpeg package.*${name.toUpperCase()}_PATH`));
+    assert.deepEqual(seen, name === 'ffmpeg' ? ['ffmpeg'] : ['ffmpeg', 'ffprobe']);
+  }
+  const lock = JSON.parse(await readFile(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(lock.packages).filter(path => /node_modules\/ff(mpeg|probe)-static$/.test(path)), []);
 });
 
 test('explicit overrides are authoritative, including missing and invalid executables', () => {
   for (const result of [missing, { error: { code: 'EACCES' } }, { status: 1 }, { status: null, signal: 'SIGTERM' }, { status: 0, stdout: 'different executable' }]) {
-    assert.throws(() => verifyAudioToolchain({ env: { FFMPEG_PATH: '/selected/ffmpeg' }, execute: command => { assert.equal(command, '/selected/ffmpeg'); return result; }, bundled: () => assert.fail('Explicit override must not fall back') }), /FFMPEG_PATH/);
+    assert.throws(() => verifyAudioToolchain({ env: { FFMPEG_PATH: '/selected/ffmpeg' }, execute: command => { assert.equal(command, '/selected/ffmpeg'); return result; } }), /FFMPEG_PATH/);
   }
   const commands = [];
   verifyAudioToolchain({ env: { FFMPEG_PATH: '/selected/ffmpeg', FFPROBE_PATH: '/selected/ffprobe' }, execute: command => { commands.push(command); return version(command.split('/').at(-1)); } });
@@ -33,7 +36,7 @@ test('explicit overrides are authoritative, including missing and invalid execut
 });
 
 test('a broken PATH executable cannot silently fall back', () => {
-  assert.throws(() => verifyAudioToolchain({ env: {}, execute: () => ({ error: { code: 'EACCES' } }), bundled: () => assert.fail('Permission failure must not fall back') }), /Audio preflight/);
+  assert.throws(() => verifyAudioToolchain({ env: {}, execute: () => ({ error: { code: 'EACCES' } }) }), /Audio preflight/);
 });
 
 test('real invalid executable is rejected and preflight precedes long suites', async () => {

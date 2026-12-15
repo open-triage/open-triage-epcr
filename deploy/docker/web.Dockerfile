@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS build
+FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS build
 
 WORKDIR /workspace
 ARG NEXT_PUBLIC_API_URL=same-origin
@@ -25,8 +25,13 @@ COPY deploy/docker/generate-nginx-config.mjs deploy/docker/generate-nginx-config
 RUN npm run build -w @open-triage/contracts && npm run build -w @open-triage/api && npm run build -w @open-triage/web
 RUN node deploy/docker/generate-nginx-config.mjs deploy/docker/nginx.conf apps/web/out /tmp/nginx.conf
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginx/nginx-unprivileged:1.30.9-alpine@sha256:4d4a6da0f8f556d28219a23cf9560936a6c340575989adb5446e56847bf74829
+USER root
+RUN apk upgrade --no-cache
+USER 101
 ENV OPEN_TRIAGE_PUBLIC_SITE_HOST=public-site.invalid
 COPY --from=build /tmp/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /workspace/apps/web/out /usr/share/nginx/html
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1

@@ -97,13 +97,23 @@ spec:
   activeDeadlineSeconds: 300
   template:
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
       imagePullSecrets:
         - name: ghcr-pull
       restartPolicy: Never
       containers:
         - name: migration
           image: $api_image
-          command: ["npm", "run", "migrate", "-w", "@open-triage/database"]
+          securityContext:
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          workingDir: /workspace/packages/database
+          command: ["node", "--run", "migrate:runtime"]
           envFrom:
             - secretRef:
                 name: $migration_secret
@@ -146,13 +156,23 @@ spec:
   activeDeadlineSeconds: 300
   template:
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
       imagePullSecrets:
         - name: ghcr-pull
       restartPolicy: Never
       containers:
         - name: provision
           image: $api_image
-          command: ["npm", "run", "provision:workload-logins", "-w", "@open-triage/database"]
+          securityContext:
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          workingDir: /workspace/packages/database
+          command: ["node", "--run", "provision:workload-logins"]
           envFrom:
             - secretRef:
                 name: $migration_secret

@@ -297,14 +297,14 @@ Run `npm run check:ci` to run typechecking, lint, all unit tests, a production
 same-origin build and browser smoke test, followed by database/API integration
 and scale checks in a disposable PostgreSQL 15 container matching CI. Install
 Playwright Chromium first (`npx playwright install chromium`). Docker must be
-running; on WSL without a Linux Docker client, use
+running. Refresh the disposable database image with `docker pull postgres:15`
+when a security update is released. On WSL without a Linux Docker client, use
 `DOCKER_COMMAND=docker.exe npm run check:ci`.
 
-Audio tests need executable FFmpeg and FFprobe. The preflight checks them before
-the suite starts, following the API's `FFMPEG_PATH`/`FFPROBE_PATH` overrides,
-system `PATH`, and bundled fallback. Run installation scripts when installing
-dependencies; if a bundled binary is missing, run
-`npm rebuild ffmpeg-static ffprobe-static` before retrying.
+Audio uploads and tests use the system FFmpeg and FFprobe executables. Install
+your distribution's maintained FFmpeg package (`sudo apt-get install ffmpeg` on
+Debian or Ubuntu) and keep it current with system security updates. The API and
+preflight use `PATH` unless you set `FFMPEG_PATH` or `FFPROBE_PATH` explicitly.
 
 This command does not load `.env.local` or use the development database. The
 browser unit suite tests unset, same-origin, and explicit API URL configurations.

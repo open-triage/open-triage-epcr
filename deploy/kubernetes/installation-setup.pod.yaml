@@ -20,6 +20,7 @@ spec:
       command: ["node", "-e", "setInterval(() => {}, 60000)"]
       securityContext:
         runAsUser: 1000
+        readOnlyRootFilesystem: true
         allowPrivilegeEscalation: false
         capabilities: { drop: [ALL] }
       env:

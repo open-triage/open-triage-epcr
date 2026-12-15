@@ -17,7 +17,7 @@ async function files(directory, prefix = '') {
 /** Assemble exactly the contract COPY inputs of the pruned Docker runtime. */
 export async function assembleContractRuntime(root, destination) {
   const docker = await readFile(join(root, 'deploy/docker/api.Dockerfile'), 'utf8');
-  const runtime = docker.slice(docker.indexOf('FROM node:22-bookworm-slim AS runtime'));
+  const runtime = docker.slice(docker.search(/^FROM \S+ AS runtime$/m));
   assert(runtime.startsWith('FROM '), 'API runtime stage is missing');
   for (const match of runtime.matchAll(/^COPY (.+)$/gm)) {
     const args = match[1].trim().split(/\s+/).filter(value => !value.startsWith('--'));

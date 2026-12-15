@@ -28,15 +28,20 @@ test("database scripts declare their runtime imports independently of API depend
 
 test("the API container separates its build toolchain from the production runtime", async () => {
   const dockerfile = await readFile(dockerfilePath, "utf8");
-  const runtime = dockerfile.slice(dockerfile.indexOf("FROM node:22-bookworm-slim AS runtime"));
+  const dependencies = dockerfile.slice(dockerfile.search(/^FROM \S+ AS dependencies$/m), dockerfile.search(/^FROM \S+ AS runtime$/m));
+  const runtime = dockerfile.slice(dockerfile.search(/^FROM \S+ AS runtime$/m));
 
-  assert.equal((dockerfile.match(/^FROM /gm) ?? []).length, 2);
+  assert.equal((dockerfile.match(/^FROM /gm) ?? []).length, 3);
   assert.match(dockerfile, /COPY apps\/web\/messages apps\/web\/messages/);
-  assert.match(runtime, /npm ci --omit=dev/);
+  assert.match(dependencies, /npm ci --omit=dev/);
   for (const workspace of ["api", "contracts", "database"]) {
-    assert.match(runtime, new RegExp(`--workspace @open-triage/${workspace}`));
+    assert.match(dependencies, new RegExp(`--workspace @open-triage/${workspace}`));
   }
-  assert.doesNotMatch(runtime, /COPY apps\/web\/package\.json/);
+  assert.doesNotMatch(dependencies + runtime, /COPY apps\/web\/package\.json/);
+  assert.match(runtime, /^COPY --from=dependencies \/usr\/local\/bin\/node \/usr\/local\/bin\/node$/m);
+  assert.match(runtime, /^COPY --from=dependencies \/workspace\/ \.\/$/m);
+  assert.doesNotMatch(runtime, /\b(npm|corepack|yarn)\b/i);
+  assert.match(runtime, /apk add .*\bffmpeg\b/);
   assert.doesNotMatch(runtime, /COPY apps\/web\/messages/);
   assert.doesNotMatch(runtime, /COPY apps\/api apps\/api/);
   assert.doesNotMatch(runtime, /COPY packages\/database packages\/database/);
@@ -114,10 +119,13 @@ test("CI boots and inspects the pruned image before it can pass the deployment g
   const gate = workflow.slice(workflow.indexOf("  validation-gate:"), workflow.indexOf("  publish-images:"));
 
   assert.match(validation, /docker build -f deploy\/docker\/api\.Dockerfile/);
-  assert.match(validation, /npm run migrate:runtime -w @open-triage\/database/);
-  assert.match(validation, /npm run load:catalog -w @open-triage\/database/);
+  assert.match(validation, /node --run migrate:runtime/);
+  assert.match(validation, /node --run load:catalog/);
   assert.match(validation, /insert into app_identity\.organization/);
-  assert.match(validation, /npm run bootstrap:synthetic:runtime -w @open-triage\/database/);
+  assert.match(validation, /node --run bootstrap:synthetic:runtime/);
+  assert.equal(validation.match(/--workdir \/workspace\/packages\/database/g)?.length, 3);
+  assert.match(validation, /for tool in npm yarn corepack/);
+  assert.match(validation, /node --test apps\/api\/tests\/report-audio-codecs.test.mjs/);
   assert.match(validation, /curl --fail --silent http:\/\/127\.0\.0\.1:3001\/api\/health/);
   assert.match(validation, /for package in typescript @nestjs\/cli next react concurrently tsx eslint/);
   assert.match(validation, /node --check/);

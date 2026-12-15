@@ -36,6 +36,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Install log rotation and audio test dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends logrotate ffmpeg
       - name: Install controlled browser for the complete preflight
         run: npx playwright install --with-deps chromium
       - run: npm run check:ci

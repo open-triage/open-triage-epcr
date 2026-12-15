@@ -27,7 +27,8 @@ spec:
               image: {{ include "open-triage.image" .Values.api.image | quote }}
               imagePullPolicy: {{ .Values.api.image.pullPolicy }}
               securityContext: {{- toYaml .Values.api.securityContext | nindent 16 }}
-              command: ["npm", "run", "purge:synthetic", "-w", "@open-triage/database"]
+              workingDir: /workspace/packages/database
+              command: ["node", "--run", "purge:synthetic"]
               env:
                 - name: DATABASE_URL
                   valueFrom: { secretKeyRef: { name: {{ include "open-triage.workloadSecretName" (dict "root" . "workload" "retention" "config" .Values.secrets.retention) }}, key: DATABASE_URL } }
