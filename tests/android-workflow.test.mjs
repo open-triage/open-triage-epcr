@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import yaml from 'js-yaml';
 
 const workflows = new URL('../.github/workflows/', import.meta.url);
+test('Android verifies the Gradle distribution and ships the matching official wrapper', async () => {
+  const wrapper = new URL('../android/gradle/wrapper/', import.meta.url);
+  const properties = await readFile(new URL('gradle-wrapper.properties', wrapper), 'utf8');
+  const jar = await readFile(new URL('gradle-wrapper.jar', wrapper));
+  // Verify both artifacts against https://gradle.org/release-checksums/ on upgrades.
+  // Gradle validates the distribution at download time, but runs the wrapper JAR first.
+  const entries = properties.trim().split(/\r?\n/);
+  assert.deepEqual(entries.filter(line => line.startsWith('distributionUrl=')),
+    ['distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.9-all.zip']);
+  assert.deepEqual(entries.filter(line => line.startsWith('distributionSha256Sum=')),
+    ['distributionSha256Sum=03b5f470430443797780e50294008d7fc61d4a289ae77ef22b1304751da12d14']);
+  assert.equal(createHash('sha256').update(jar).digest('hex'),
+    'ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0');
+});
+
 test('every Android SDK setup declares current packages rather than relying on retired action defaults', async () => {
   let setups = 0;
   for (const file of await readdir(workflows)) {
