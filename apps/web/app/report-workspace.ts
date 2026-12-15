@@ -352,7 +352,9 @@ export function useReportWorkspace({
     const demoAction = pendingDemoAction.current ?? undefined;
     const batches = demoAction
       ? [{ ...demoActionMutationDelta(demoAction, unscopedMutations, optimisticDraft), demoAction }]
-      : recoveryMutationBatches(unscopedMutations, optimisticDraft);
+      : recoveryMutationBatches(unscopedMutations, optimisticDraft, {
+        reportId: report.id, document: shellRef.current.encounter.document, configuration: report.clinicalForm,
+      });
     const changes = batches.filter(({ groups, occurrences }) => groups.length || occurrences.length);
     if (!changes.length) {
       pendingDemoAction.current = null;
@@ -471,7 +473,9 @@ export function useReportWorkspace({
               conflictRecoveryAttempts.current = 0;
               setSyncFailure(null);
             } else {
-              recoveryMutationBatches(retryDelta, serverDraft).forEach((batch, index) => {
+              recoveryMutationBatches(retryDelta, serverDraft, {
+                reportId: report.id, document: merged, configuration: report.clinicalForm,
+              }).forEach((batch, index) => {
                 queueDraftChange(window.localStorage, report.id, {
                   ...queued.command,
                   commandId: crypto.randomUUID(),

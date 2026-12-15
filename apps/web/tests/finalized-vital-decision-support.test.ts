@@ -219,6 +219,18 @@ test("an intervening legacy measurement supplies no decisions while the latest r
   assert.equal(assessment.findings, undefined);
 });
 
+test("manual WEST triage omits empty time attributes, including after clearing the last observation", () => {
+  const instance = vital("vital", "2026-11-21T09:00:00Z", { status: "unassessed", colour: null }, "green");
+  const assessment = vitalDecisionSupport(instance, configuration);
+  const time = (row: EncounterGroupInstance) => row.elements.find(element => element.id === "eVitals.01")!.values[0]!;
+  const manual = withVitalDecisionSupport(instance, configuration, assessment);
+  assert.equal(time(manual).attributes, undefined);
+  assert.equal(vitalDecisionSupport(manual, configuration).override?.colour, "green");
+  const observed = withVitalDecisionSupport(manual, configuration, { ...assessment, observations: { oxygen: "air" } });
+  assert.equal(time(observed).attributes?.["decisionSupportObservation:oxygen"], "air");
+  assert.equal(time(withVitalDecisionSupport(observed, configuration, assessment)).attributes, undefined);
+});
+
 test("triage records the four NEMSIS AVPU codes and ignores historical confusion without inventing an AVPU response", () => {
   const instance = vital("vital", "2026-11-21T09:00:00Z", { status: "unassessed", colour: null });
   for (const [response, code] of Object.entries({ A: "3326001", V: "3326003", P: "3326005", U: "3326007" })) {

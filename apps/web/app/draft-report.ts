@@ -1,4 +1,5 @@
 import { recordNativeFeedback } from "./feedback-native";
+import { finalizeSyntheticVitals } from "@open-triage/contracts/synthetic-record-generator";
 import { platformRequestError } from "./platform-errors";
 import type { ActiveReportResource, ClinicalFormConfiguration, CreateReportTextNoteCommand, DeleteDraftReportResponse, DeleteReportTextNoteCommand, DeleteReportTextNoteResponse, DispatchCancellation, DispatchConflict, DispatchPriority, EncounterDocument, EncounterValue, FinalizedDecisionSupportCalculation, ReportMediaPolicy, ReportNote, ReportTextNoteMutationResponse, UpdateReportTextNoteCommand } from "@open-triage/contracts";
 import type { ShellState } from "./standard-encounter";
@@ -207,7 +208,8 @@ export function encounterDocumentToDraftMutations(
       instance.elements.filter((element) => element.id !== "eRecord.01").forEach((element) => element.values.forEach((value, valueOrdinal) => {
         occurrences.push({
           id: draftTargetId(reportId, "occurrence", value.occurrenceId), elementId: element.id,
-          groupInstanceId, ordinal: valueOrdinal, ...(value.attributes ? { sourceAttributes: value.attributes } : {}),
+          groupInstanceId, ordinal: valueOrdinal,
+          ...(value.attributes && Object.keys(value.attributes).length ? { sourceAttributes: value.attributes } : {}),
           ...(hasDemoProvenance(value.attributes) ? { provenanceKind: "demo", provenanceDetail: { generator: DEMO_PROVENANCE_VALUE } } : {}),
           ...(value.destinationSelection ? {provenanceDetail:{destinationSelection:value.destinationSelection}} : {}),
           value: draftValue(element.id, value, customFields),
@@ -299,16 +301,43 @@ export function demoActionMutationDelta(
 export function recoveryMutationBatches(
   mutations: Pick<SaveDraftReportCommand, "groups" | "occurrences">,
   persisted: Pick<SaveDraftReportCommand, "groups" | "occurrences">,
+  context?: { reportId: string; document: EncounterDocument; configuration?: ClinicalFormConfiguration },
 ): ReadonlyArray<Pick<SaveDraftReportCommand, "groups" | "occurrences" | "demoAction">> {
   const populate = demoActionMutationDelta("populate", mutations, persisted);
   const clear = demoActionMutationDelta("clear", mutations, persisted);
   const demoGroups = new Set([...populate.groups, ...clear.groups].map(({ id }) => id));
   const demoOccurrences = new Set([...populate.occurrences, ...clear.occurrences].map(({ id }) => id));
-  // Pending manual groups must reach the server before Populate's dependent values.
+  const manualGroups = mutations.groups.filter(({ id }) => !demoGroups.has(id));
+  const populateGroups = [...populate.groups];
+  // A new manual assessment must be valid before its generated readings arrive.
+  // The server verifies each command against only the readings saved so far.
+  const newVitals = manualGroups.filter(group => group.decisionSupportCalculation && !group.tombstone &&
+    !persisted.groups.some(previous => previous.id === group.id));
+  if (newVitals.length && populate.occurrences.length && context?.configuration?.decisionSupport) {
+    const { document, reportId, configuration } = context;
+    const pending = new Set(populate.occurrences.map(value => value.id));
+    const beforePopulate = finalizeSyntheticVitals({
+      ...document,
+      groups: document.groups.map(group => ({ ...group, instances: group.instances.map(instance => ({
+        ...instance, elements: instance.elements.flatMap(element => {
+          const values = element.values.filter(value => !pending.has(draftTargetId(reportId, "occurrence", value.occurrenceId)));
+          return values.length ? [{ ...element, values }] : [];
+        }),
+      })) })),
+    }, configuration, key => stableDraftId(reportId, "synthetic-populate:" + key), document.encounter.createdAt, false);
+    const calculations = new Map(beforePopulate.groups.flatMap(group => group.instances.map(instance =>
+      [draftTargetId(reportId, "group", instance.instanceId), instance.decisionSupportCalculation] as const)));
+    for (const group of newVitals) {
+      const calculation = calculations.get(group.id);
+      if (!calculation || sameJsonValue(calculation, group.decisionSupportCalculation)) continue;
+      manualGroups[manualGroups.indexOf(group)] = { ...group, decisionSupportCalculation: calculation };
+      populateGroups.push(group);
+    }
+  }
   return [
-    { groups: mutations.groups.filter(({ id }) => !demoGroups.has(id)),
+    { groups: manualGroups,
       occurrences: mutations.occurrences.filter(({ id }) => !demoOccurrences.has(id)) },
-    { ...populate, demoAction: "populate" as const },
+    { ...populate, groups: populateGroups, demoAction: "populate" as const },
     { ...clear, demoAction: "clear" as const },
   ].filter(({ groups, occurrences }) => groups.length || occurrences.length);
 }
@@ -335,6 +364,17 @@ export function draftChangesUrl(reportId: string): string {
   return browserRouteUrl(`/api/reports/${reportId}/draft-changes`);
 }
 
+// Older offline queues can still carry an empty attributes object. Preserve
+// command identity, all readings and every non-empty provenance field.
+function draftRequestBody(command: SaveDraftReportCommand): string {
+  const occurrences = command.occurrences.map(occurrence => {
+    if (!occurrence.sourceAttributes || Object.keys(occurrence.sourceAttributes).length) return occurrence;
+    const { sourceAttributes: _empty, ...rest } = occurrence;
+    return rest;
+  });
+  return JSON.stringify({ ...command, occurrences });
+}
+
 export async function saveDraftReport(csrfToken: string, reportId: string, command: SaveDraftReportCommand): Promise<SavedDraftReport | RetainedSignedDraftAttempt> {
   // The static prototype's durable browser cache is its only backing store. A
   // successful local write is therefore synchronized; no nonexistent HTTP API
@@ -345,7 +385,7 @@ export async function saveDraftReport(csrfToken: string, reportId: string, comma
   }
   let response: Response;
   try {
-    response = await fetch(draftChangesUrl(reportId), browserRequestInit({ method: "POST", headers: { "x-csrf-token": csrfToken, "content-type": "application/json" }, body: JSON.stringify(command) }));
+    response = await fetch(draftChangesUrl(reportId), browserRequestInit({ method: "POST", headers: { "x-csrf-token": csrfToken, "content-type": "application/json" }, body: draftRequestBody(command) }));
   } catch {
     throw new Error("offline");
   }

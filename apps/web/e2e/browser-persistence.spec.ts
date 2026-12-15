@@ -505,6 +505,9 @@ test("Mobile Vitals keeps an unsupported WEST draft and syncs a finalized manual
   expect(group).toMatchObject({ documentedTime: expect.any(String), decisionSupportCalculation: {
     status: "unassessed", colour: null, systemKey: westDefinition.key, version: westDefinition.version,
   } });
+  const time = commands[0]!.occurrences.find(({ elementId }) => elementId === "eVitals.01");
+  expect(time).toBeDefined();
+  expect(time).not.toHaveProperty("sourceAttributes");
   expect(commands[0]!.occurrences.filter(({ elementId }) => elementId === "west.opentriage.org.FixtureOverrideColour"))
     .toEqual([expect.objectContaining({
       groupInstanceId: group?.id,

@@ -144,6 +144,37 @@ function westConfiguration() {
   return { definition, fields };
 }
 
+test("retry saves a pending manual WEST override before applying the calculation from Populate", () => {
+  const { document, configuration } = fixture();
+  const west = configuration.decisionSupport = westConfiguration();
+  const reportId = document.encounter.id;
+  const persisted = encounterDocumentToDraftMutations(reportId, document);
+  const attributes = { enteredBy: "author", enteredAt: now.toISOString(), calculatedColourWhenSelected: null };
+  document.groups.push({ id: "eVitals.VitalGroup", instances: [{
+    instanceId: "manual", attributes: { documentedTime: now.toISOString() },
+    decisionSupportCalculation: { systemKey: west.definition.key, version: west.definition.version, status: "unassessed", colour: null },
+    elements: [
+      { id: "eVitals.01", values: [{ kind: "scalar", occurrenceId: "time", value: now.toISOString(), attributes: {} }] },
+      { id: "west.opentriage.org.newsScale", values: [{ kind: "coded", occurrenceId: "scale", code: "standard" }] },
+      { id: "west.opentriage.org.overrideColour", values: [{ kind: "coded", occurrenceId: "override", code: "green", attributes }] },
+    ],
+  }] });
+  const manual = finalizeSyntheticVitals(document, configuration, key => key);
+  const populated = populateSyntheticRecord(manual, configuration, now);
+  const project = (input: typeof manual) => encounterDocumentToDraftMutations(reportId, input, persisted);
+  const before = project(manual).groups.find(group => group.groupId === "eVitals.VitalGroup")!;
+  const after = project(populated).groups.find(group => group.id === before.id)!;
+  assert.notDeepEqual(after.decisionSupportCalculation, before.decisionSupportCalculation);
+  const batches = recoveryMutationBatches(project(populated), persisted, { reportId, document: populated, configuration });
+  assert.deepEqual(batches.map(batch => batch.demoAction), [undefined, "populate"]);
+  const [first, second] = batches;
+  assert.deepEqual(first!.groups.find(group => group.id === before.id), before);
+  assert.deepEqual(second!.groups.find(group => group.id === before.id), after);
+  assert.equal(first!.occurrences.find(value => value.elementId === "eVitals.01")!.sourceAttributes, undefined);
+  assert.deepEqual(first!.occurrences.find(value => value.elementId.endsWith(".overrideColour"))!.sourceAttributes, attributes);
+  assert.ok(second!.occurrences.every(value => value.provenanceKind === "demo"));
+});
+
 test("Populate fills finalized vital sets from their own readings and Clear restores their previous WEST results", () => {
   const { document, configuration } = repeatedVitalsFixture();
   configuration.decisionSupport = westConfiguration();

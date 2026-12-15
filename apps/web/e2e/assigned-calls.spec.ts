@@ -409,7 +409,18 @@ test("a no-op conflict recovery does not block a later edit from rebasing", asyn
 });
 
 async function installDemoDraft(page: Page) {
-  const testReportId = openedAssignment.report.id;
+  const { compiledValidationBundleSha256 } = await import("@open-triage/contracts");
+  const { report } = openedAssignment;
+  const bundle = { schemaVersion: 1 as const, languageVersion: "1.0.0" as const, validationVersionId: "test",
+    catalogReleaseId: report.catalogReleaseId, rules: [] };
+  const clinicalForm = {
+    definition: { schemaVersion: 1, sections: [{ key: "narrative", fields: [{ key: "narrative", source: { kind: "nemsis", elementId: "eNarrative.01" } }] }] },
+    catalogFields: { "eNarrative.01": { codeChoices: [], generation: { id: "eNarrative.01", base: "string", path: ["eNarrativeSection"],
+      minimum: 0, maximum: 1, definition: { datatype: { constraints: {} }, valueSource: { kind: "scalar" } } } } },
+    catalogGroups: { PatientCareReportGroup: { parentId: null }, eNarrativeSection: { parentId: "PatientCareReportGroup" } },
+    validation: { versionId: "test", bundle, compiledSha256: compiledValidationBundleSha256(bundle) },
+  };
+  const testReportId = report.id;
   await page.route(`**/api/reports/${testReportId}/signing-status`, route => route.fulfill({ json: { status: "draft" } }));
   for (const kind of ["eps", "cos"]) {
     await page.route(`**/api/reports/${testReportId}/${kind}/context`, route => route.fulfill({ json: null }));
@@ -443,7 +454,7 @@ async function installDemoDraft(page: Page) {
   await page.route(`**/api/calls/${assignedCall.id}/open`, (route) => route.fulfill({
     contentType: "application/json", body: JSON.stringify({
       ...openedAssignment,
-      report: { ...openedAssignment.report, demoMutable: true },
+      report: { ...report, demoMutable: true, clinicalForm },
     }),
   }));
 }
@@ -829,21 +840,8 @@ test("header language selector switches bundled languages and remembers the brow
 
 test("Retry save rebuilds a rejected Populate against the latest clinician narrative", async ({ page }) => {
   test.skip(process.env.OPEN_TRIAGE_E2E_SERVER_MODE !== "true", "Requires the server-backed mock API configuration.");
-  const { compiledValidationBundleSha256 } = await import("@open-triage/contracts");
   const { report } = openedAssignment;
-  const bundle = { schemaVersion: 1 as const, languageVersion: "1.0.0" as const, validationVersionId: "test",
-    catalogReleaseId: report.catalogReleaseId, rules: [] };
-  const clinicalForm = {
-    definition: { schemaVersion: 1, sections: [{ key: "narrative", fields: [{ key: "narrative", source: { kind: "nemsis", elementId: "eNarrative.01" } }] }] },
-    catalogFields: { "eNarrative.01": { codeChoices: [], generation: { id: "eNarrative.01", base: "string", path: ["eNarrativeSection"],
-      minimum: 0, maximum: 1, definition: { datatype: { constraints: {} }, valueSource: { kind: "scalar" } } } } },
-    catalogGroups: { PatientCareReportGroup: { parentId: null }, eNarrativeSection: { parentId: "PatientCareReportGroup" } },
-    validation: { versionId: "test", bundle, compiledSha256: compiledValidationBundleSha256(bundle) },
-  };
   await installDemoDraft(page);
-  await page.route(`**/api/calls/${assignedCall.id}/open`, route => route.fulfill({ json: {
-    ...openedAssignment, report: { ...report, demoMutable: true, clinicalForm },
-  } }));
   let document = report.document!;
   let attempts = 0;
   await page.route(`**/api/reports/${report.id}/active`, route => route.fulfill({ json: {

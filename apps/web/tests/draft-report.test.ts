@@ -242,6 +242,29 @@ test("active polling and draft saves identify a report completed by another clie
   }
 });
 
+test("replaying a queued draft omits empty metadata without changing its identity or override provenance", async t => {
+  const command = {
+    commandId: "52000000-0000-4000-8000-000000000013", expectedRevision: 1, authorId: "author",
+    deviceId: "web:mobile", clientTime: "2026-09-03T12:00:00.000Z", groups: [],
+    occurrences: [
+      { id: "time", elementId: "eVitals.01", groupInstanceId: "vital", ordinal: 0,
+        value: { kind: "datetime" as const, value: "2026-09-03T12:00:00.000Z" }, sourceAttributes: {} },
+      { id: "override", elementId: "west.opentriage.org.OverrideColour", groupInstanceId: "vital", ordinal: 0,
+        value: { kind: "coded" as const, code: "green" }, sourceAttributes: { enteredBy: "author", calculatedColourWhenSelected: null } },
+    ],
+  };
+  const original = structuredClone(command);
+  const sent: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ id: reportId, revision: 2, status: "draft" });
+  });
+  await saveDraftReport("token", reportId, command);
+  const { sourceAttributes: _empty, ...time } = command.occurrences[0]!;
+  assert.deepEqual(sent, [{ ...command, occurrences: [time, command.occurrences[1]] }]);
+  assert.deepEqual(command, original);
+});
+
 test("an invalid saved browser command is distinguished from a temporary outage", async (t) => {
   const originalFetch = globalThis.fetch;
   const originalLocalDemoSession = process.env.NEXT_PUBLIC_USE_LOCAL_DEMO_SESSION;

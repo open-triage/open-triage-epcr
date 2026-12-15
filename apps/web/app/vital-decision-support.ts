@@ -140,15 +140,17 @@ export function withVitalDecisionSupport(
     .map(([key, value]) => [decisionSupportObservationAttribute(key), value]));
   const elements = instance.elements.filter(({ id }) => !managed.includes(id)).map((element) => element.id !== "eVitals.01" ? element : ({
     ...element,
-    values: element.values.map((value, index) => index > 0 ? value : {
-      ...value,
-      attributes: {
-        ...Object.fromEntries(Object.entries(value.attributes ?? {}).filter(([key]) => !key.startsWith(observationPrefix))),
+    values: element.values.map((value, index) => {
+      if (index > 0) return value;
+      const { attributes: previous, ...reading } = value;
+      const attributes = {
+        ...Object.fromEntries(Object.entries(previous ?? {}).filter(([key]) => !key.startsWith(observationPrefix))),
         // Retain the original reading as provenance when an older report is edited.
-        ...(value.attributes?.[legacyPulseAttribute] !== undefined
-          ? { "x-open-triage-legacy-west-pulse": value.attributes[legacyPulseAttribute] } : {}),
+        ...(previous?.[legacyPulseAttribute] !== undefined
+          ? { "x-open-triage-legacy-west-pulse": previous[legacyPulseAttribute] } : {}),
         ...observationAttributes,
-      },
+      };
+      return Object.keys(attributes).length ? { ...reading, attributes } : reading;
     }),
   }));
   const consciousness = assessment.observations?.consciousness;
