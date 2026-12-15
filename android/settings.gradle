@@ -4,3 +4,21 @@ include ':capacitor-cordova-android-plugins'
 project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
 
 apply from: 'capacitor.settings.gradle'
+
+// Capacitor and its generated Cordova bridge resolve separate copies of the
+// Android build plugin. Keep the security floors on build classpaths only.
+gradle.beforeProject { project ->
+    if (project.path in [':', ':capacitor-android', ':capacitor-cordova-android-plugins']) {
+        project.buildscript.dependencies {
+            classpath platform('io.netty:netty-bom:4.1.142.Final')
+            constraints {
+                classpath 'com.android.tools.build:gradle:8.13.2'
+                classpath 'com.google.guava:guava:33.8.0-jre'
+                classpath 'org.bitbucket.b_c:jose4j:0.9.7'
+                classpath 'org.bouncycastle:bcpkix-jdk18on:1.87'
+                classpath 'org.jdom:jdom2:2.0.6.1'
+                classpath 'org.apache.commons:commons-compress:1.28.0'
+            }
+        }
+    }
+}
