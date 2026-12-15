@@ -15,7 +15,7 @@ it is not the production release/signing identity from ticket 013.
 
 ## Build and early checks
 
-Install Node 22.12+, JDK 21, Android command-line tools, platform 36,
+Install a [supported Node.js version](local-development.md#first-time-setup), JDK 21, Android command-line tools, platform 36,
 build-tools 36.0.0 and platform-tools. Set `JAVA_HOME` and `ANDROID_HOME`.
 Accept Android's SDK licenses with `sdkmanager --licenses`.
 

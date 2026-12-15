@@ -1,14 +1,30 @@
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assembleContractRuntime, smokeContractRuntime } from "../scripts/lib/contracts-runtime.mjs";
 import test from "node:test";
+import ts from "typescript";
 
 const dockerfilePath = new URL("../deploy/docker/api.Dockerfile", import.meta.url);
 const databasePackagePath = new URL("../packages/database/package.json", import.meta.url);
 const workflowPath = new URL("../.github/workflows/demo-validation.yml", import.meta.url);
+
+test("database scripts declare their runtime imports independently of API dependencies", async () => {
+  const { dependencies } = JSON.parse(await readFile(databasePackagePath, "utf8"));
+  const scripts = fileURLToPath(new URL("./scripts/", databasePackagePath));
+  for (const file of await readdir(scripts, { recursive: true })) {
+    if (!file.endsWith(".mjs")) continue;
+    const source = await readFile(join(scripts, file), "utf8");
+    for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
+      if (isBuiltin(fileName) || fileName.startsWith(".")) continue;
+      const name = fileName.split("/").slice(0, fileName.startsWith("@") ? 2 : 1).join("/");
+      assert(Object.hasOwn(dependencies, name), `${file} imports undeclared database dependency ${name}`);
+    }
+  }
+});
 
 test("the API container separates its build toolchain from the production runtime", async () => {
   const dockerfile = await readFile(dockerfilePath, "utf8");

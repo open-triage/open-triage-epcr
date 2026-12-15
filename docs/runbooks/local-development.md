@@ -2,7 +2,7 @@
 
 ## First-time setup
 
-Install Node.js 22.12.0 or newer, a Docker engine or Docker Desktop, and the
+Install Node.js (22.x from 22.13.0, or 24.11.0 and newer), a Docker engine or Docker Desktop, and the
 [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
 The repository already contains `supabase/config.toml`; run all local Supabase
 commands from the repository root. On WSL, enable Docker Desktop integration for
@@ -316,10 +316,16 @@ checks its availability before application tests. Install JDK 21 or newer and se
 is documented in [Android connection development](android-development.md).
 
 The shared startup guard checks the Node runtime before local readiness, CI
-preflight, or API entry points load dependencies. Nest 12 uses ESM, so the compiled
+preflight, or API entry points load dependencies. The supported versions account
+for TypeORM 1.x's Node requirements. Nest 12 uses ESM, so the compiled
 CommonJS API needs the default `require(esm)` support [enabled by default from Node 22.12.0](https://nodejs.org/en/blog/release/v22.12.0).
 Do not disable it with `--no-experimental-require-module` in CLI or `NODE_OPTIONS`;
 the guard rejects that configuration with a clear runtime requirement message.
+
+The root manifest overrides only the copy of `minimatch` pinned by Nest CLI
+12.0.15. Remove that override when upgrading to a CLI with a patched dependency.
+Verify with `npm ci`, `npm audit` and `npm run check:ci`, including the API build
+that copies the PDF assets.
 
 The root development helper also removes inherited server credential namespaces
 from the web process, including OIDC, authentication throttling, patient keys,
