@@ -5,7 +5,7 @@ import { UnauthorizedException } from "@nestjs/common";
 import { createPasswordVerifier, verifyPassword } from "../dist/identity/password.js";
 import { bearerToken, SESSION_COOKIE } from "../dist/sessions/clinician-session.controller.js";
 import { ClinicianSessionService, coarseDeviceLabel } from "../dist/sessions/clinician-session.service.js";
-import { validateChangePassword, validateReauthenticate } from "../dist/sessions/clinician-session.validation.js";
+import { validateChangePassword, validateCreateClinicianSession, validateReauthenticate } from "../dist/sessions/clinician-session.validation.js";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -52,6 +52,34 @@ test("cookie credentials take precedence and malformed authorization is rejected
   assert.equal(bearerToken("Bearer legacy", `${SESSION_COOKIE}=opaque-cookie; other=value`), "opaque-cookie");
   assert.equal(bearerToken("Bearer legacy"), "legacy");
   assert.throws(() => bearerToken(undefined), UnauthorizedException);
+  assert.throws(() => bearerToken("Bearer legacy", `${SESSION_COOKIE}=%`), UnauthorizedException);
+});
+
+test("password verification rejects malformed, truncated and unsupported stored profiles", async () => {
+  const password = "Valid regression password";
+  const verifier = await createPasswordVerifier(password);
+  const [, , , , salt, key] = verifier.split("$");
+  const prefix = verifier.slice(0, verifier.lastIndexOf("$") + 1);
+  for (const invalid of [prefix + "!", verifier.slice(0, -4), verifier + "!", verifier + "$extra",
+    verifier.replace("32768", "032768"), verifier.replace(salt, salt.slice(0, -2)), verifier.replace(key, "")]) {
+    assert.equal(await verifyPassword(password, invalid), false);
+  }
+});
+
+test("local authentication bounds credentials before database and password work", () => {
+  const username = "a".repeat(128), password = "x".repeat(1024);
+  assert.deepEqual(validateCreateClinicianSession({ username, password }), { username, password });
+  for (const invalid of [{ username: username + "a", password }, { username: "test\0", password },
+    { username, password: password + "x" }]) assert.throws(() => validateCreateClinicianSession(invalid));
+  assert.throws(() => validateReauthenticate({ currentPassword: password + "x" }));
+  assert.throws(() => validateChangePassword({ currentPassword: password + "x", newPassword: password, csrfToken: "proof" }));
+});
+
+test("a password change rejects missing CSRF proof before processing a replacement password", async () => {
+  const { dataSource } = instrumentedDataSource(() => []);
+  const sessions = new ClinicianSessionService(dataSource);
+  await assert.rejects(sessions.changePassword("unknown", { currentPassword: "old", newPassword: "invalid", csrfToken: "" }),
+    UnauthorizedException);
 });
 
 test("session device labels deliberately collapse identifying user-agent detail", () => {

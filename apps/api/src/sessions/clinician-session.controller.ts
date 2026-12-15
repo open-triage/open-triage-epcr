@@ -13,7 +13,10 @@ export type SessionCookieResponse = { cookie(name: string, value: string, option
 
 export function bearerToken(authorization: string | undefined, cookie?: string): string {
   const encoded = cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  if (encoded) return decodeURIComponent(encoded.slice(SESSION_COOKIE.length + 1));
+  if (encoded) {
+    try { return decodeURIComponent(encoded.slice(SESSION_COOKIE.length + 1)); }
+    catch { throw new UnauthorizedException("A clinician session is required"); }
+  }
   const match = authorization?.match(/^Bearer\s+(.+)$/i);
   if (!match?.[1]) throw new UnauthorizedException("A clinician session is required");
   return match[1];

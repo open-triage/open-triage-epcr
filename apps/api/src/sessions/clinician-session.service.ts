@@ -211,7 +211,6 @@ export class ClinicianSessionService {
   async changePassword(sessionToken: string, command: ChangePasswordCommand, suppliedNow?: Date, userAgent?: string,
     networkSource?: string): Promise<CreatedSession> {
     let now = suppliedNow ?? new Date();
-    const passwordVerifier = await createPasswordVerifier(command.newPassword);
     const result = await this.dataSource.transaction(async (manager) => {
       await this.lockPersonalAuthenticationContext(manager,null,sessionToken);
       await this.assertCsrf(sessionToken, command.csrfToken, manager);
@@ -235,6 +234,8 @@ export class ClinicianSessionService {
         return undefined;
       }
       await finishAuthenticationAttempt(manager, throttle, true, now);
+      // Only spend a second scrypt operation after authentication and throttling.
+      const passwordVerifier = await createPasswordVerifier(command.newPassword);
       if (!suppliedNow) now = await this.authenticationCompletedAt(manager);
       await this.getAuthenticated(sessionToken, now, true, manager);
       const credentials = mutationRows<{ credential_version: string }>(await manager.query(`update app_identity.local_credential set password_verifier = $2,

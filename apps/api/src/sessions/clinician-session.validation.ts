@@ -1,5 +1,6 @@
 import type { ChangePasswordCommand, CreateClinicianSessionCommand, ReauthenticateCommand } from "@open-triage/contracts";
 import { BadRequestException } from "@nestjs/common";
+import { MAX_PASSWORD_LENGTH } from "../identity/password.js";
 
 export function validateCreateClinicianSession(input: unknown): CreateClinicianSessionCommand {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -7,7 +8,8 @@ export function validateCreateClinicianSession(input: unknown): CreateClinicianS
   }
 
   const { username, password } = input as Record<string, unknown>;
-  if (typeof username !== "string" || !username.trim() || typeof password !== "string" || !password) {
+  if (typeof username !== "string" || !username.trim() || username.trim().length > 128 || username.includes("\0") ||
+      typeof password !== "string" || !password || password.length > MAX_PASSWORD_LENGTH) {
     throw new BadRequestException("A username and password are required");
   }
 
@@ -20,7 +22,7 @@ export function validateReauthenticate(input: unknown, organizationAuthenticatio
     throw new BadRequestException("The current password is required");
   }
   const { currentPassword, forcePersonalAuthentication } = input as Record<string, unknown>;
-  if (typeof currentPassword !== "string" || !organizationAuthentication && !currentPassword || currentPassword.length > 1024 ||
+  if (typeof currentPassword !== "string" || !organizationAuthentication && !currentPassword || currentPassword.length > MAX_PASSWORD_LENGTH ||
     forcePersonalAuthentication !== undefined && forcePersonalAuthentication !== true) {
     throw new BadRequestException("The current password is required");
   }
@@ -33,10 +35,10 @@ export function validateChangePassword(input: unknown): ChangePasswordCommand {
   }
   const { currentPassword, newPassword, csrfToken } = input as Record<string, unknown>;
   if (typeof currentPassword !== "string" || typeof newPassword !== "string" || typeof csrfToken !== "string" ||
-      !currentPassword || !newPassword || !csrfToken) {
+      !currentPassword || currentPassword.length > MAX_PASSWORD_LENGTH || !newPassword || !csrfToken) {
     throw new BadRequestException("Current password, new password, and CSRF token are required");
   }
-  if (newPassword.length < 12 || newPassword.length > 1024) {
+  if (newPassword.length < 12 || newPassword.length > MAX_PASSWORD_LENGTH) {
     throw new BadRequestException("Passwords must contain between 12 and 1024 characters");
   }
   return { currentPassword, newPassword, csrfToken };
