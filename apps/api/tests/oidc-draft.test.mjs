@@ -3,7 +3,7 @@ import test from 'node:test';
 import {registeredAgencyOrigin} from '../dist/sessions/agency-directory.service.js';
 import { randomBytes } from 'node:crypto';
 import { validateOidcDraft,missingOidcFields } from '../dist/authentication/oidc-draft.service.js';
-import { encryptCredential,decryptCredential } from '../dist/authentication/oidc-credentials.js';
+import { encryptCredential,decryptCredential,encryptWithKey,decryptWithKey } from '../dist/authentication/oidc-credentials.js';
 import { permittedAddress,checkedAddress,providerUrl,providerJson } from '../dist/authentication/oidc-network.js';
 const input={expectedRevision:0,name:'Regional AD FS',issuer:'https://idp.example.org/adfs',discoveryUrl:'',clientId:'registration-from-IT',scopes:['openid','profile'],mappings:{displayName:'name',email:'email'},clientAuthentication:'client_secret_post'};
 test('OIDC drafts permit incomplete values but reject forged scopes and unsafe URLs',()=>{
@@ -22,6 +22,21 @@ test('credentials authenticate group, provider and key version with independent 
     process.env.OIDC_CREDENTIAL_KEYS_JSON='{sensitive-key';assert.throws(()=>encryptCredential('secret','group','provider'),error=>error.message==='OIDC credential encryption is unavailable');
     process.env.OIDC_CREDENTIAL_KEYS_JSON='{}';assert.throws(()=>encryptCredential('secret','group','provider'),/unavailable/);
   }finally{if(old===undefined)delete process.env.OIDC_CREDENTIAL_KEYS_JSON;else process.env.OIDC_CREDENTIAL_KEYS_JSON=old;if(version===undefined)delete process.env.OIDC_CREDENTIAL_KEY_VERSION;else process.env.OIDC_CREDENTIAL_KEY_VERSION=version;}
+});
+test('credential envelopes require full authentication tags and canonical encodings across uses', () => {
+  const key = randomBytes(32);
+  for (const purpose of ['provider', 'agency-key:1', 'csrf:session', 'hospital-eps:test', 'hospital-cos:test']) {
+    const sealed = encryptWithKey('secret', 'group', purpose, '1', key);
+    const open = envelope => decryptWithKey(envelope, 'group', purpose, key);
+    assert.equal(open(sealed), 'secret');
+    for (const length of [4, 8, 12, 15]) {
+      const tag = Buffer.from(sealed.tag, 'base64').subarray(0, length).toString('base64');
+      assert.throws(() => open({ ...sealed, tag }), /unavailable/);
+    }
+    for (const field of ['tag', 'nonce', 'ciphertext']) {
+      assert.throws(() => open({ ...sealed, [field]: sealed[field] + '!' }), /unavailable/);
+    }
+  }
 });
 test('outbound policy blocks reserved IPv4, IPv6, mapped and transition addresses even with private hosting consent',async()=>{
   for(const address of ['127.0.0.1','0.0.0.0','169.254.169.254','100.100.100.200','224.0.0.1','192.0.2.1','::','::1','fe80::1','ff02::1','::ffff:127.0.0.1','::ffff:169.254.169.254','2002:7f00:1::','64:ff9b::7f00:1']) for(const allow of [false,true]) assert.equal(permittedAddress(address,allow),false,address);
