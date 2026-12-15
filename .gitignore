@@ -4,6 +4,7 @@ node_modules/
 dist/
 coverage/
 packages/database/artifacts/
+/artifacts/security/
 apps/web/out/
 /apps/web/public/sw.js
 playwright-report/

@@ -35,6 +35,7 @@
     "seed:review-demo": "npm run build -w @open-triage/contracts && npm run build -w @open-triage/api && node --import tsx scripts/seed-review-demo.mjs",
     "check:ci": "node scripts/check-ci.mjs",
     "check:workflows": "node scripts/check-workflows.mjs",
+    "check:security": "node scripts/security-scan.mjs",
     "android:build": "node scripts/android-build.mjs",
     "android:test": "node scripts/android-emulator-test.mjs",
     "android:test:pdf": "node scripts/android-pdf-test.mjs",

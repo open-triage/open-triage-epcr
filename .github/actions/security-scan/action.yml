@@ -1,0 +1,37 @@
+name: Check dependencies and retain security reports
+description: Scan the supplied local artifact and keep the full inventory even when the check fails.
+inputs:
+  target:
+    description: npm, api, web, android or config
+    required: true
+  image:
+    description: Local image name for the api and web targets
+    default: ""
+  suffix:
+    description: Distinguish published images from validation builds
+    default: ""
+runs:
+  using: composite
+  steps:
+    - if: inputs.target == 'npm'
+      shell: bash
+      run: |
+        mkdir -p artifacts/security/npm
+        npm sbom --package-lock-only --sbom-format=cyclonedx > artifacts/security/npm/npm.cdx.json
+        npm audit --package-lock-only --ignore-scripts --audit-level=high --json > artifacts/security/npm/audit.json || {
+          cat artifacts/security/npm/audit.json
+          exit 1
+        }
+    - if: inputs.target != 'npm'
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        IMAGE: ${{ inputs.image }}
+      run: node scripts/security-scan.mjs "$TARGET" "$IMAGE"
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: security-${{ inputs.target }}${{ inputs.suffix }}-${{ github.run_attempt }}
+        path: artifacts/security/${{ inputs.target }}/
+        if-no-files-found: error
+        retention-days: 30

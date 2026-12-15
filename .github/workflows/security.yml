@@ -1,0 +1,81 @@
+name: Security review
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL / ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, java-kotlin]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}
+
+  # PR and push validation already build and scan these artifacts. Refresh the
+  # advisory data weekly even when the default branch hasn't changed.
+  rescan:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Refresh / ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [npm, api, web, android, config]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - if: matrix.target == 'config'
+        uses: azure/setup-helm@v5
+        with:
+          version: v3.22.2
+      - if: matrix.target == 'android'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: matrix.target == 'android'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0
+      - if: matrix.target == 'android'
+        run: |
+          npm ci
+          npm run build -w @open-triage/contracts
+          npm run build:native -w @open-triage/web
+          node_modules/.bin/cap sync android
+      - if: matrix.target == 'web' || matrix.target == 'api'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: docker build --pull --no-cache -f "deploy/docker/$TARGET.Dockerfile" -t "open-triage-$TARGET:rescan" .
+      - uses: ./.github/actions/security-scan
+        with:
+          target: ${{ matrix.target }}
+          image: open-triage-${{ matrix.target }}:rescan

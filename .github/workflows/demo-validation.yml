@@ -55,6 +55,9 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends logrotate ffmpeg
       - name: Validate all GitHub workflow expressions and contexts
         run: npm run check:workflows
+      - uses: ./.github/actions/security-scan
+        with:
+          target: npm
       - run: npm ci
       - name: Typecheck all workspaces
         run: npm run typecheck
@@ -111,6 +114,10 @@ jobs:
           --build-arg NEXT_PUBLIC_API_URL="$NEXT_PUBLIC_API_URL"
           --build-arg OPEN_TRIAGE_BUILD_SHA="${{ inputs.deployment_revision || github.sha }}"
           -t open-triage-web:runtime-validation .
+      - uses: ./.github/actions/security-scan
+        with:
+          target: web
+          image: open-triage-web:runtime-validation
       - name: Verify public UI resources through the runtime web server
         run: |
           docker run --detach --read-only --tmpfs /tmp:uid=101 --tmpfs /etc/nginx/conf.d:uid=101 --cap-drop ALL --name web-shell-validation -p 127.0.0.1:3110:8080 open-triage-web:runtime-validation
@@ -152,6 +159,10 @@ jobs:
           ref: ${{ inputs.deployment_revision || github.sha }}
       - name: Build the API runtime image
         run: docker build -f deploy/docker/api.Dockerfile -t "$API_RUNTIME_IMAGE" .
+      - uses: ./.github/actions/security-scan
+        with:
+          target: api
+          image: ${{ env.API_RUNTIME_IMAGE }}
       - name: Check image and audio codecs in the production runtime
         run: |
           docker run --rm --network none --read-only --tmpfs /tmp:uid=1000 --cap-drop ALL \
@@ -256,6 +267,9 @@ jobs:
           helm template open-triage deploy/helm/open-triage
           --values deploy/helm/open-triage/installation.example.values.yaml
           > /dev/null
+      - uses: ./.github/actions/security-scan
+        with:
+          target: config
 
   validation-gate:
     name: Required / Demo validation gate
@@ -358,10 +372,20 @@ jobs:
           build-args: ${{ matrix.build_args }}
           platforms: linux/amd64
           push: true
+          sbom: true
           tags: ghcr.io/${{ github.repository_owner }}/open-triage-${{ matrix.component }}:${{ inputs.deployment_revision || github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ inputs.deployment_revision || github.sha }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Pull the published image by digest before promotion
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/open-triage-${{ matrix.component }}@${{ steps.image.outputs.digest }}
+        run: docker pull "$IMAGE"
+      - uses: ./.github/actions/security-scan
+        with:
+          target: ${{ matrix.component }}
+          image: ghcr.io/${{ github.repository_owner }}/open-triage-${{ matrix.component }}@${{ steps.image.outputs.digest }}
+          suffix: -published
       - name: Record published image identity
         env:
           COMPONENT: ${{ matrix.component }}

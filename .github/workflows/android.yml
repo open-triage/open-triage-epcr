@@ -35,6 +35,9 @@ jobs:
         run: node --test tests/android-*.test.mjs
       - name: Build and validate connection bootstrap APK
         run: npm run android:build
+      - uses: ./.github/actions/security-scan
+        with:
+          target: android
       - name: Validate production build/signature configuration with a disposable key
         run: npm run android:validate:release
       - name: Build real synthetic API

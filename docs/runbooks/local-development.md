@@ -291,6 +291,58 @@ Only successful pushes to `main` or manual runs from `main` can publish demo
 images or deploy the demo. Feature validation has its own concurrency group so
 it does not queue behind a deployment. Android release tag checks remain separate.
 
+## Security checks
+
+Pull requests and branch pushes run npm audit, scan both runtime images, and
+check the Dockerfiles, installation pod and rendered example and production
+charts. Android validation scans the resolved release libraries and Gradle
+build plugins. Before demo deployment, CI pulls and rescans the published
+images by digest and passes those digests to Helm. The **Security review**
+workflow repeats the five checks on Mondays at 04:17 UTC and supports manual
+runs.
+
+The npm check fails on high or critical advisories. Trivy blocks high or
+critical configuration findings and high or critical package vulnerabilities
+with a published fix. Review unfixed and lower-severity findings in the full
+JSON reports. Jobs retain reports and CycloneDX software bills of materials
+for 30 days. A failed scan or incomplete inventory also needs investigation.
+
+To reproduce the checks on Linux or WSL with Docker, use Helm 3.22.2 and
+the [Android build prerequisites](android-development.md). The scanner
+downloads its advisory database and caches it in `.local/trivy-cache`.
+
+```sh
+npm ci
+npm audit --package-lock-only --ignore-scripts --audit-level=high
+mkdir -p artifacts/security/npm
+npm sbom --package-lock-only --sbom-format=cyclonedx > artifacts/security/npm/npm.cdx.json
+docker build --pull --no-cache -f deploy/docker/api.Dockerfile -t open-triage-api:review .
+docker build --pull --no-cache -f deploy/docker/web.Dockerfile -t open-triage-web:review .
+npm run check:security -- api open-triage-api:review
+npm run check:security -- web open-triage-web:review
+npm run test:helm
+npm run check:security -- config
+npm run android:build
+npm run check:security -- android
+```
+
+Find local reports in `artifacts/security/`. Trivy reads exported images and
+public example manifests. Keep private installation values out of the reports.
+The API check also runs Node in the read-only image with networking disabled.
+Use `api/native-versions.json` to check Node.js, OpenSSL and sharp's embedded
+libraries against vendor advisories. Check Android WebView, PostgreSQL, ingress
+and cluster advisories against the versions running in each installation.
+
+CodeQL uses GitHub's advanced setup for Actions, JavaScript/TypeScript and
+Java on pull requests, main, and scheduled or manual reviews. Check repository
+settings for conflicts with CodeQL default setup and enable Dependabot alerts
+and security updates. Dependabot proposes weekly npm, Docker, Gradle and
+Actions updates. Review the pinned Trivy image in `scripts/security-scan.mjs`
+when upgrading scanners. Revisit the build-only constraints in
+`android/settings.gradle` when updating Capacitor or the Android Gradle plugin.
+Remove floors that the resolved build dependencies already satisfy, then
+repeat the Android build and scan.
+
 ## Before pushing CI/CD fixes
 
 Run `npm run check:ci` to run typechecking, lint, all unit tests, a production
