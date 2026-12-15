@@ -32,8 +32,12 @@ export async function seedReportFixture(root, fixture, run) {
     assert(catalog, 'The committed first-name catalog must be loaded.');
     const sessions = new ClinicianSessionService(db);
     const scoped = work => agencyRequest.run({ origin: fixture.origin, organizationId: fixture.organizationId }, work);
-    const admin = await scoped(() => sessions.create({ username: fixture.administrator.username, password: fixture.administratorPassword }));
+    // The fixture API owns the emulator's WEB_ORIGIN in a separate process.
+    // Internal setup signs in to the administrator's home agency.
+    const admin = await sessions.create({ username: fixture.administrator.username, password: fixture.administratorPassword });
     try {
+      assert.equal(admin.session.user.id, fixture.administrator.userId, 'Unexpected Android fixture administrator');
+      assert.equal(admin.session.organization?.id, fixture.organizationId, 'Unexpected Android fixture agency');
       const formId = randomUUID(), formVersionId = randomUUID(), incidentId = randomUUID(), assignmentId = randomUUID();
       const elementId = 'ePatient.03', fieldKey = 'first-name';
       const definition = { schemaVersion: 1, sections: [{ key: 'patient', fields: [
@@ -101,6 +105,6 @@ export async function seedReportFixture(root, fixture, run) {
       assert.equal(pins.catalog_release_id, catalog.id);
       return { assignmentId, incidentId, callNumber, formId, formVersionId, catalogReleaseId: catalog.id,
         validationVersionId: pins.validation_version_id, elementId, fieldKey, secondClinician, secondClinicianPassword };
-    } finally { await scoped(() => sessions.end(admin.sessionToken, admin.session.csrfToken)); }
+    } finally { await sessions.end(admin.sessionToken, admin.session.csrfToken); }
   } finally { await db.destroy(); }
 }
