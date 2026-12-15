@@ -34,6 +34,22 @@ test("cookie requests do not accept array-valued CSRF headers", async () => {
   assert.equal(received, undefined);
 });
 
+test("only the exact local login path exempts a stale cookie from CSRF", async () => {
+  const guard = new CsrfGuard({ assertCsrf: async () => { throw new Error("CSRF required"); } });
+  const post = (originalUrl) => guard.canActivate(context({
+    method: "POST", originalUrl, headers: { cookie: `${SESSION_COOKIE}=stale` },
+  }));
+  for (const url of ["/api/sessions", "/api/sessions/", "/api/sessions?next=/", "/api/sessions/?retry=1"]) {
+    assert.equal(await post(url), true);
+  }
+  for (const url of ["/api/admin/users/one/sessions", "/api/reports?next=/sessions",
+    "/api/sessions/current/continuation?next=/api/sessions/", "/api/sessions/agency-handoff/issue?next=/sessions?retry=1"]) {
+    await assert.rejects(post(url), /CSRF required/);
+  }
+  await assert.rejects(post("/api/sessions/agency-handoff/consume?next=/sessions"),
+    error => error.getResponse().code === "auth.agencyHandoffInvalid");
+});
+
 test("authentication policy cookie mutations require a valid CSRF proof", async () => {
   const guard = new CsrfGuard({ assertCsrf: async (_token, proof) => { if (proof !== "valid") throw new Error("CSRF denied"); } });
   for (const proof of [undefined, "forged", ["valid"]]) {

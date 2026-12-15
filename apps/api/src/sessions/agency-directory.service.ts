@@ -35,17 +35,25 @@ export class AgencyDirectoryService {
     return rows[0];
   }
 
+  /** null is the installation portal. undefined means the origin is not trusted. */
+  private async resolveOrigin(origin: string, manager: Pick<EntityManager, "query">): Promise<AgencyRow | null | undefined> {
+    let url: URL;
+    try { url = new URL(origin); } catch { return undefined; }
+    if (url.origin !== origin || !["http:", "https:"].includes(url.protocol)) return undefined;
+    const portal = process.env.WEB_ORIGIN ?? (process.env.NODE_ENV === "production" ? undefined : "http://localhost:3000");
+    const isPortal = origin === portal?.toLowerCase();
+    if (!isPortal && origin !== registeredAgencyOrigin(url.hostname)) return undefined;
+    const agency = await this.registeredAgency(url.hostname, manager);
+    if (agency) return agency.active && agency.root_active ? agency : undefined;
+    return isPortal ? null : undefined;
+  }
+
   async forLogin(manager: Pick<EntityManager, "query"> = this.database.manager): Promise<AgencyRow | null> {
     const origin = agencyRequest.getStore()?.origin;
     if (!origin) return null; // Internal callers select the account's home agency.
-    const url = new URL(origin);
-    const agency = await this.registeredAgency(url.hostname, manager);
-    if (agency?.active && agency.root_active) return agency;
-    if (agency) throw new NotFoundException("No active agency is configured for this address");
-    const portal = process.env.WEB_ORIGIN ?? "http://localhost:3000";
-    if (origin === portal.toLowerCase() || process.env.NODE_ENV !== "production" &&
-      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) return null;
-    throw new NotFoundException("No active agency is configured for this address");
+    const agency = await this.resolveOrigin(origin, manager);
+    if (agency === undefined) throw new NotFoundException("No active agency is configured for this address");
+    return agency;
   }
 
   async accessible(userId: string, manager: Pick<EntityManager, "query"> = this.database.manager): Promise<AgencySummary[]> {
@@ -55,15 +63,7 @@ export class AgencyDirectoryService {
     return rows.map(agencySummary);
   }
 
-  async allowsOrigin(origin: string,manager:Pick<EntityManager,"query">=this.database.manager): Promise<boolean> {
-    let url: URL;
-    try { url = new URL(origin); } catch { return false; }
-    if (origin === (process.env.WEB_ORIGIN ?? "http://localhost:3000")) return true;
-    const portal = new URL(process.env.WEB_ORIGIN ?? "http://localhost:3000");
-    const localDevelopment = process.env.NODE_ENV !== "production" && url.protocol === portal.protocol &&
-      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.localhost$/.test(url.hostname) && url.port === portal.port;
-    if (url.origin !== origin || (!localDevelopment && (url.protocol !== "https:" || url.port))) return false;
-    const agency = await this.registeredAgency(url.hostname,manager);
-    return agency?.active === true && agency.root_active === true;
+  async allowsOrigin(origin: string, manager: Pick<EntityManager, "query"> = this.database.manager): Promise<boolean> {
+    return (await this.resolveOrigin(origin, manager)) !== undefined;
   }
 }

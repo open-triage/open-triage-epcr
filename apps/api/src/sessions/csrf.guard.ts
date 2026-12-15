@@ -12,7 +12,9 @@ export class CsrfGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<HttpRequest>();
     if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())) return true;
     const path = request.originalUrl ?? request.url ?? "";
-    if (request.method.toUpperCase() === "POST" && /\/sessions\/?(?:\?.*)?$/.test(path)) return true;
+    // Only the login endpoint can replace a stale session without a CSRF proof.
+    // A route suffix or a query parameter must never grant that exemption.
+    if (request.method.toUpperCase() === "POST" && /^\/api\/sessions\/?(?:\?.*)?$/.test(path)) return true;
     // Fresh login also works with an expired cookie. The non-simple header and
     // registered-origin middleware protect it; switch/reauth verify CSRF in service.
     if(request.method.toUpperCase()==="POST" && /^\/api\/sessions\/oidc\/(?:native\/)?login$/.test(path) && request.headers['x-personal-authentication']==='1')return true;

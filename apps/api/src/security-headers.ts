@@ -1,4 +1,5 @@
 export const API_SECURITY_HEADERS = Object.freeze({
+  "Cache-Control": "no-store, private",
   "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",

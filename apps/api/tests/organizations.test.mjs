@@ -21,6 +21,7 @@ test('request context ignores forwarded hostnames and isolates simultaneous requ
   assert.equal(browserOrigin({ protocol: 'https', headers: { host: 'test.opentriage.org', 'x-forwarded-host': 'untrusted.test' } }), 'https://test.opentriage.org');
   assert.throws(() => browserOrigin({ headers: { origin: 'https://user:password@test.org' } }));
   assert.throws(() => browserOrigin({ headers: { origin: 'null' } }));
+  assert.throws(() => browserOrigin({ headers: { origin: 'https://test.org/path/..' } }));
   const values = await Promise.all(['one', 'two'].map(origin => agencyRequest.run({ origin }, async () => {
     await new Promise(resolve => setTimeout(resolve, 1)); return agencyRequest.getStore().origin;
   })));
@@ -33,8 +34,37 @@ test('disabled registered portal hosts cannot fall back to generic login', async
   try {
     const service = new AgencyDirectoryService({ manager: { query: async () => [{ active: false, root_active: true }] } });
     await assert.rejects(agencyRequest.run({ origin: process.env.WEB_ORIGIN }, () => service.forLogin()), /No active agency/);
+    assert.equal(await service.allowsOrigin(process.env.WEB_ORIGIN), false);
   } finally {
     if (original === undefined) delete process.env.WEB_ORIGIN; else process.env.WEB_ORIGIN = original;
+  }
+});
+
+test('login and credentialed CORS agree on the exact active agency origin and configured portal', async () => {
+  const previous = { NODE_ENV: process.env.NODE_ENV, WEB_ORIGIN: process.env.WEB_ORIGIN };
+  const active = { active: true, root_active: true };
+  const service = new AgencyDirectoryService({ manager: {
+    query: async (_, [host]) => host === 'agency.example.org' ? [active] : [],
+  } });
+  const login = origin => agencyRequest.run({ origin }, () => service.forLogin());
+  try {
+    process.env.NODE_ENV = 'production';
+    process.env.WEB_ORIGIN = 'https://portal.example.org:9443';
+    assert.equal(await login('https://agency.example.org'), active);
+    assert.equal(await login(process.env.WEB_ORIGIN), null);
+    assert.equal(await service.allowsOrigin(process.env.WEB_ORIGIN), true);
+    for (const origin of ['http://agency.example.org', 'https://agency.example.org:8443',
+      'https://portal.example.org', 'https://agency.example.org/path', 'https://unknown.example.org']) {
+      assert.equal(await service.allowsOrigin(origin), false);
+      await assert.rejects(login(origin), /No active agency/);
+    }
+    delete process.env.WEB_ORIGIN;
+    assert.equal(await service.allowsOrigin('http://localhost:3000'), false);
+    await assert.rejects(login('http://localhost:3000'), /No active agency/);
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
   }
 });
 
@@ -103,6 +133,7 @@ test('local agency origins require the web port, an active agency and developmen
     assert.ok(parameters[1]);
     for (const origin of ['http://test.localhost:3001', 'http://test.localhost.evil.test:3000', 'http://test.localhost:3000/path']) {
       assert.equal(await service.allowsOrigin(origin), false);
+      await assert.rejects(agencyRequest.run({ origin }, () => service.forLogin()), /No active agency/);
     }
     row = { active: true, root_active: false };
     assert.equal(await service.allowsOrigin('http://test.localhost:3000'), false);

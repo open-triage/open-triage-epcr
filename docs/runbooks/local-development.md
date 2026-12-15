@@ -159,6 +159,14 @@ assigned-call screen loads. A successful demo login followed by a successful
 `GET /api/calls/assigned` confirms the database workflow. API health alone confirms
 service availability, not account or fixture readiness.
 
+For custom portal addresses, set `WEB_ORIGIN` to the exact browser origin,
+including any non-default port and omitting the trailing slash. Agency login
+and credentialed CORS use the same active agency and group checks. Local
+agency subdomains use the portal's protocol and port.
+
+Send API commands as `application/json`. Session and installation endpoints
+accept JSON bodies up to 32 KiB. Form-encoded logins are rejected.
+
 ### Android pairing on port 3000
 
 Android pairing requires HTTPS. Configure `DEV_TLS_CERT_FILE`,

@@ -6,6 +6,7 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule } from "./app.module.js";
 import { validateAuthenticationThrottleConfiguration } from "./sessions/authentication-throttle.js";
 import { securityHeaders } from "./security-headers.js";
+import { configureRequestBodies } from "./request-bodies.js";
 import { PlatformErrorFilter } from "./platform-error.filter.js";
 import { agencyContextMiddleware } from "./sessions/agency-context.middleware.js";
 import { AgencyDirectoryService } from "./sessions/agency-directory.service.js";
@@ -18,13 +19,9 @@ async function bootstrap() {
     throw new Error("AUTH_TRUST_PROXY_HOPS must be an integer between 0 and 10");
   }
   app.set("trust proxy", trustProxyHops);
-  app.use(agencyContextMiddleware);
   app.use(securityHeaders);
-  // A canonical photo or fully populated encounter can produce a large command.
-  // Keep one bounded JSON limit large enough for a normalized 2560 px JPEG or whole
-  // NEMSIS document mutation rather than Express's 100 KB default.
-  app.useBodyParser("json", { limit: "64mb" });
-  app.useBodyParser("urlencoded", { limit: "1mb", extended: true });
+  app.use(agencyContextMiddleware);
+  configureRequestBodies(app);
   app.setGlobalPrefix("api");
   app.useGlobalFilters(new PlatformErrorFilter());
   app.enableCors({

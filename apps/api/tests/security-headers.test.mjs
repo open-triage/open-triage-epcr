@@ -10,6 +10,7 @@ test("API responses receive the documented restrictive browser security policy",
 
   assert.equal(continued, true);
   assert.deepEqual(Object.fromEntries(headers), API_SECURITY_HEADERS);
+  assert.equal(headers.get("Cache-Control"), "no-store, private");
   assert.match(headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
   assert.doesNotMatch(headers.get("Content-Security-Policy"), /unsafe-inline|unsafe-eval/);
   assert.equal(headers.get("X-Frame-Options"), "DENY");
