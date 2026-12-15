@@ -10,6 +10,7 @@ import { calculateDecisionSupportFindings, decisionSupportElementKey, decisionSu
 import { AgencySettingsService } from "../dist/admin/agency-settings.service.js";
 import { CatalogAuthoringService } from "../dist/admin/catalog-authoring.service.js";
 import { DraftReportService } from "../dist/reports/draft-report.service.js";
+import { discoverOverdueDrafts } from "../dist/review/review-overdue.js";
 import { ValidationAuthoringService } from "../dist/admin/validation-authoring.service.js";
 import { FormPublicationService } from "../dist/forms/form-publication.service.js";
 import { canonicalDefinitionSha256 } from "../dist/forms/form-publication.validation.js";
@@ -444,18 +445,50 @@ integration("new demo patients support the generated-report lifecycle without a 
     await assert.rejects(db.transaction(() => manager.query(
       "update clinical.report set synthetic_generated_by=$2 where id=$1", [demo.reportId, ordinaryUserId])),
     /provenance and expiry are immutable/);
+    // Both manual deletion and scheduled expiry can race with the Review worker.
+    // Create real work and append-only history before deleting either draft.
+    async function overdueReview(reportId) {
+      const afterDeadline = new Date(Date.now() + 31 * 86400_000);
+      assert.equal(await discoverOverdueDrafts(manager, 1, afterDeadline, reportId), 1);
+      const [{ id }] = await manager.query(
+        "select id from clinical.review_item where report_id=$1 and kind='overdue-unsigned'", [reportId]);
+      await manager.query(`insert into clinical.review_assignment_history
+        (organization_id,item_id,command_id,actor_id,assignee_id,item_version)
+        values ($1,$2,gen_random_uuid(),$3,$3,1) on conflict (item_id,item_version) do nothing`, [organizationId, id, userId]);
+      await manager.query(`insert into clinical.review_comment
+        (organization_id,item_id,command_id,actor_id,item_version,body)
+        values ($1,$2,gen_random_uuid(),$3,1,'Fictional review comment')`, [organizationId, id, userId]);
+      return id;
+    }
+    async function assertReviewRows(itemId, expected) {
+      for (const [table, key] of [["review_item", "id"], ["review_overdue_history", "item_id"],
+        ["review_assignment_history", "item_id"], ["review_comment", "item_id"]]) {
+        assert.equal((await manager.query(`select 1 from clinical.${table} where ${key}=$1`, [itemId])).length, expected, table);
+      }
+    }
+    const expiring = command();
+    await service.create("demo", expiring);
+    const expiringItem = await overdueReview(expiring.reportId);
+    const manualItem = await overdueReview(demo.reportId);
+    await assert.rejects(db.transaction(() => manager.query(
+      "delete from clinical.review_comment where item_id=$1", [manualItem])), { code: "42501" });
+    await assert.rejects(db.transaction(() => manager.query(
+      "select retention.delete_report_review_dependencies($1)", [demo.reportId])), { code: "42501" });
     assert.deepEqual(await service.deleteSyntheticDraft("demo", demo.reportId, "proof"),
       { deleted: true, reportId: demo.reportId });
+    await assertReviewRows(manualItem, 0);
+    await assertReviewRows(expiringItem, 1);
     assert.equal((await manager.query("select id from clinical.report where id=$1", [demo.reportId])).length, 0);
     assert.equal((await manager.query("select id from clinical.patient where id=$1", [demo.patientId])).length, 0);
 
     // The existing purge also covers standalone reports and blocks replay afterwards.
-    const expiring = command();
-    await service.create("demo", expiring);
     assert.equal((await manager.query("select status from clinical.report where id=$1", [expiring.reportId]))[0].status, "draft");
     const expiry = (await manager.query("select expires_at from clinical.report where id=$1", [expiring.reportId]))[0].expires_at;
     await client.query("reset role");
+    await assert.rejects(db.transaction(() => manager.query(
+      "select retention.delete_expired_report_review($1)", [expiring.reportId])), /authorized synthetic report purge/);
     await client.query("select retention.purge_expired_synthetic_records($1)", [new Date(expiry.getTime() + 1)]);
+    await assertReviewRows(expiringItem, 0);
     assert.equal((await manager.query("select id from clinical.report where id=$1", [expiring.reportId])).length, 0);
     await assert.rejects(service.create("demo", expiring), ConflictException);
 

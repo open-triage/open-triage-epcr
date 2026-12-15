@@ -7,7 +7,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import pg from "pg";
-import { SYNTHETIC_DEMO_FIXTURE } from "@open-triage/contracts";
+import { decisionSupportElementKey, SYNTHETIC_DEMO_FIXTURE, WEST_A_DECISION_SUPPORT_KEY } from "@open-triage/contracts";
 import { derivePatientKey, patientKeyConfigFromEnvironment } from "@open-triage/contracts/patient-key";
 import { grantRoleForTesting } from "./postgres-role-test-helpers.mjs";
 
@@ -199,6 +199,8 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     try {
       await client.query("set local role open_triage_analytics_projector");
       await client.query("select * from clinical.signed_snapshot limit 0");
+      await client.query("select id, definition from catalog.decision_support_definition limit 0");
+      await rejectsSql(client, "select * from forms.custom_element_definition limit 0", [], "42501");
       assert.equal((await client.query(`select analytics_private.report_projection_is_current(
         '00000000-0000-4000-8000-000000000000', current_date,
         '00000000-0000-4000-8000-000000000000', 0, '1.3.1', 0,
@@ -1434,6 +1436,19 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     );
     const releaseId = release.rows[0].id;
 
+    const { pinShippedDecisionSupport, loadPinnedDecisionSupport } =
+      await import("../../../apps/api/dist/forms/decision-support.js");
+    const manager = { query: async (sql, parameters) => (await client.query(sql, parameters)).rows };
+    // Keep today's registered fields in place while projecting an older pinned label.
+    const currentPin = await pinShippedDecisionSupport(manager, organizationId, releaseId, WEST_A_DECISION_SUPPORT_KEY, true);
+    const { definition: previous } = await loadPinnedDecisionSupport(manager, organizationId, currentPin);
+    previous.version = "1.0.0-test.analytics";
+    previous.assessment.elements.newsScale.values.standard.label.en = "Previous standard scale";
+    const [{ id: pinId }] = await manager.query(`insert into catalog.decision_support_definition
+      (system_key, version, definition) values ($1,$2,$3::json) returning id`,
+    [WEST_A_DECISION_SUPPORT_KEY, previous.version, JSON.stringify(previous)]);
+    const { fields } = await loadPinnedDecisionSupport(manager, organizationId, pinId);
+
     await client.query(
       "insert into clinical.incident (id, organization_id) values ($1, $2)",
       [ids.incident, organizationId]
@@ -1443,10 +1458,10 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
       values ($1, $2, 'known', repeat('6', 64))`, [ids.patient, organizationId]);
     await client.query(`insert into clinical.report
       (id, organization_id, incident_id, patient_id, agency_demographic_version_id,
-       form_version_id, catalog_release_id, documenting_user_id)
-      values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       form_version_id, catalog_release_id, documenting_user_id, decision_support_definition_id)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [ids.report, organizationId, ids.incident, ids.patient, agencyVersionId,
-      formVersionId, releaseId, clinicianId]);
+      formVersionId, releaseId, clinicianId, pinId]);
 
     const groups = [
       [ids.vitalGroup, null, "eVitals.VitalGroup", 2, "vital-correlation"],
@@ -1556,6 +1571,20 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     await addOccurrence("eDevice.05", ids.waveformGroup, 0,
       { value_kind: "binary", value_binary: Buffer.from([0, 1, 2, 255]) });
 
+    // Shipped assessment fields have no form placement or catalog release mapping.
+    const assessment = [
+      [fields.categories, { value_kind: "coded", code: "bleeding", code_system: fields.categories.codeSystem }],
+      [fields.criteria, { value_kind: "coded", code: "bleeding.07", code_system: fields.criteria.codeSystem }],
+      [fields.newsScale, { value_kind: "coded", code: "standard", code_system: fields.newsScale.codeSystem }],
+      [fields.physiologyScore, { value_kind: "integer", value_integer: 3 }],
+    ];
+    const repeatableCount = 11 + assessment.length;
+    for (const [field, values] of assessment) {
+      const key = decisionSupportElementKey(field);
+      definitionById.set(key, { element_identity_id: field.id, analytical_location: "repeatable", identifying: false });
+      await addOccurrence(key, ids.vitalGroup, 0, values);
+    }
+
     const archivedPhoto = Buffer.from("canonical-photo-archive-fixture");
     const archivedAudio = Buffer.from("canonical-audio-archive-fixture");
     const archivedPhotoSha256 = createHash("sha256").update(archivedPhoto).digest("hex");
@@ -1629,8 +1658,10 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     assert.equal(queued.rows[0].processed_at, null);
 
     const projector = path.join(packageRoot, "scripts/project-analytics.mjs");
+    const projectorUrl = new URL(databaseUrl);
+    projectorUrl.searchParams.set("options", "-c role=open_triage_analytics_projector");
     const projection = await execFileAsync(process.execPath, [projector], {
-      env: { ...process.env, DATABASE_URL: databaseUrl, ANALYTICS_PROJECTOR_BATCH_SIZE: "100" }
+      env: { ...process.env, DATABASE_URL: projectorUrl.href, ANALYTICS_PROJECTOR_BATCH_SIZE: "100" }
     });
     assert.deepEqual(JSON.parse(projection.stdout), {
       event: "analytics_projection_run", mode: "queue", status: "succeeded",
@@ -1804,12 +1835,27 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     const repeatable = await client.query(`select *, tableoid::regclass::text as partition
       from analytics_private.epcr_repeatable_element where report_id = $1
       order by element_id`, [ids.report]);
-    assert.equal(repeatable.rowCount, 11);
+    assert.equal(repeatable.rowCount, repeatableCount);
     assert.ok(repeatable.rows.every((row) => row.partition === "analytics_private.epcr_repeatable_element_m204202"));
     assert.ok(repeatable.rows.every((row) => row.signed_snapshot_id === ids.snapshot));
     assert.ok(repeatable.rows.every((row) => row.catalog_version === "3.5.1"));
     assert.ok(repeatable.rows.every((row) => row.projector_version === "1.3.1"));
     const repeatById = new Map(repeatable.rows.map((row) => [row.element_id, row]));
+    for (const [field, values] of assessment) {
+      const row = repeatById.get(decisionSupportElementKey(field));
+      assert.equal(row.is_custom, true);
+      assert.equal(row.custom_definition_id, field.id);
+      assert.deepEqual(row.custom_definition, field);
+      assert.deepEqual(row.instance_path, [ids.vitalGroup]);
+      assert.equal(row.clinical_time.toISOString(), "2042-02-03T19:25:00.000Z");
+      if (values.value_kind === "coded") {
+        assert.equal(row.code, values.code);
+        assert.equal(row.code_system, values.code_system);
+      }
+    }
+    const scale = repeatById.get(decisionSupportElementKey(fields.newsScale));
+    assert.equal(scale.custom_definition.choices.find(({ code }) => code === "standard").label, "Previous standard scale");
+    assert.equal(repeatById.get(decisionSupportElementKey(fields.physiologyScore)).value_integer, "3");
     assert.equal(repeatById.get("eHistory.01").value_text, "Language barrier");
     assert.equal(repeatById.get("eVitals.06").value_integer, "118");
     assert.equal(repeatById.get("eVitals.06").value_lexical, "0118");
@@ -1932,7 +1978,7 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     assert.deepEqual((await client.query(`select
       (select count(*)::integer from analytics_private.epcr where report_id = $1) as wide,
       (select count(*)::integer from analytics_private.epcr_repeatable_element where report_id = $1) as repeatable`,
-    [ids.report])).rows[0], { wide: 1, repeatable: 11 });
+    [ids.report])).rows[0], { wide: 1, repeatable: repeatableCount });
 
     await assert.rejects(execFileAsync(process.execPath, [projector, "--replay", ids.report], {
       env: { ...process.env, DATABASE_URL: databaseUrl, ANALYTICS_PROJECTOR_FAIL_AFTER_DELETE: "1" }
@@ -1943,7 +1989,7 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
     assert.deepEqual((await client.query(`select
       (select erecord_01 from analytics_private.epcr where report_id = $1) as wide_value,
       (select count(*)::integer from analytics_private.epcr_repeatable_element where report_id = $1) as repeatable`,
-    [ids.report])).rows[0], { wide_value: "PCR-2042-CORRECTED", repeatable: 11 });
+    [ids.report])).rows[0], { wide_value: "PCR-2042-CORRECTED", repeatable: repeatableCount });
 
     await client.query(`delete from analytics_private.epcr_repeatable_element
       where report_id = $1 and element_id = 'eHistory.01'`, [ids.report]);
@@ -1955,7 +2001,7 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
       processedCount: 1, checkedCount: 1, repairedCount: 1
     });
     assert.equal((await client.query(`select count(*)::integer as count
-      from analytics_private.epcr_repeatable_element where report_id = $1`, [ids.report])).rows[0].count, 11);
+      from analytics_private.epcr_repeatable_element where report_id = $1`, [ids.report])).rows[0].count, repeatableCount);
 
     await client.query("delete from analytics_private.epcr_repeatable_element where report_id = $1", [ids.report]);
     await client.query("delete from analytics_private.epcr where report_id = $1", [ids.report]);
@@ -1978,7 +2024,7 @@ integrationTest("the database foundation runs on a clean PostgreSQL 15+ server",
       (select count(*)::integer from analytics_private.epcr_repeatable_element where report_id = $2) as repeatable
       from integration.projection_backfill_job where id = $1`,
     ["integration-report-2042", ids.report])).rows[0], {
-      processed_count: 1, complete: true, wide: 1, repeatable: 11
+      processed_count: 1, complete: true, wide: 1, repeatable: repeatableCount
     });
 
     const reportingDateAmendmentId = "38000000-0000-4000-8000-000000000001";

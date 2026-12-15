@@ -24,6 +24,7 @@ await client.connect();
 const analyticsMappingByRelease = new Map();
 const repeatingGroupTimeMappingByRelease = new Map();
 const customDefinitionsByRelease = new Map();
+const assessmentFieldsByPin = new Map();
 
 function parseArguments(args) {
   const options = { mode: "queue" };
@@ -165,6 +166,25 @@ async function pinnedCustomDefinitions(releaseId) {
   // Signed reports pin sealed releases, so custom definitions are immutable too.
   customDefinitionsByRelease.set(releaseId, definitions);
   return definitions;
+}
+
+async function pinnedAssessmentFields(report) {
+  const pin = report.decision_support_definition_id;
+  if (!pin) return null;
+  // The same catalog release can be used with different assessment versions
+  // and agencies. Field identities depend on the agency, choices on the pin.
+  const key = `${report.organization_id}:${pin}`;
+  if (!assessmentFieldsByPin.has(key)) {
+    // Keep unpinned reports independent of the compiled API in local development.
+    const { loadPinnedDecisionSupport } = await import("../../../apps/api/dist/forms/decision-support.js");
+    const { decisionSupportElementKey } = await import("@open-triage/contracts");
+    const { fields } = await loadPinnedDecisionSupport({
+      query: async (sql, parameters) => (await client.query(sql, parameters)).rows
+    }, report.organization_id, pin);
+    assessmentFieldsByPin.set(key, new Map(Object.values(fields).map((field) =>
+      [field.id, { field, elementId: decisionSupportElementKey(field) }])));
+  }
+  return assessmentFieldsByPin.get(key);
 }
 
 function valuePayload(row) {
@@ -340,6 +360,7 @@ async function projectReport(reportId, { onlyIfStale = false } = {}) {
        r.documenting_user_id,
        r.synthetic,
        r.agency_demographic_version_id,
+       r.decision_support_definition_id,
        r.catalog_release_id,
        p.pseudonymous_key as patient_key,
        p.pseudonymous_key_version as patient_key_version,
@@ -372,6 +393,7 @@ async function projectReport(reportId, { onlyIfStale = false } = {}) {
   );
   if (reportResult.rowCount === 0) throw new Error(`Signed report ${reportId} was not found`);
   const report = reportResult.rows[0];
+  const assessmentFields = await pinnedAssessmentFields(report);
 
   const [elementResult, groupResult, mappingByElement, amendmentResult, customDefinitions] = await Promise.all([
     client.query(
@@ -479,7 +501,12 @@ async function projectReport(reportId, { onlyIfStale = false } = {}) {
     const elementFindings = findingsByOccurrence.get(element.id) ?? [];
     const elementDerived = derivedByOccurrence.get(element.id) ?? null;
     const mapping = mappingByElement.get(element.element_id);
-    const customDefinition = customDefinitions.get(element.element_identity_id);
+    const assessment = assessmentFields?.get(element.element_identity_id);
+    if (assessment && (element.element_id !== assessment.elementId
+        || groupById.get(element.group_instance_id)?.group_id !== assessment.field.correlatesTo)) {
+      throw new Error("Decision support occurrence does not match the pinned assessment");
+    }
+    const customDefinition = assessment?.field ?? customDefinitions.get(element.element_identity_id);
     if (!mapping && !customDefinition) throw new Error(`Unmapped element ${element.element_id} has no pinned custom definition`);
     const repeatable = mapping?.analyticalLocation === "repeatable" || (!mapping && element.analytical_repeatable);
     if (!repeatable && !customDefinition) {
