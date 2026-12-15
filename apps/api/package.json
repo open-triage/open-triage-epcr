@@ -38,7 +38,7 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
     "@types/fontkit": "2.0.8",
-    "@types/node": "^22.18.0",
+    "@types/node": "^26.6.12",
     "@types/pdfkit": "0.17.5",
     "pdfjs-dist": "5.4.624",
     "typescript": "^5.9.2"
