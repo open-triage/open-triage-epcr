@@ -38,10 +38,9 @@ neither insert nor delete authority for it.
 
 The immutable release descriptors and versioned URLs live in
 `packages/contracts/config/android-releases.json`. Keeping a historical descriptor
-there does not override format, protocol or capability checks. Candidates 1 and 2
-retain their exact previously published descriptors. Candidate 2 remains the
-first catalog entry; the explicit `ANDROID_APPROVED_RELEASE` deployment selection
-still controls what administrators and clients can download.
+there does not override format, protocol or capability checks. Each installation
+selects the download through `ANDROID_APPROVED_RELEASE`. Adding Android 0.1.2 to
+the catalog leaves that selection and existing clients' upgrade deadlines unchanged.
 
 Retirement is an explicit reviewed deployment input in
 `packages/contracts/config/android-release-lifecycle.json`:

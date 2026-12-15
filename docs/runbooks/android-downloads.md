@@ -10,13 +10,13 @@ selection does not change the APK.
 
 Set `ANDROID_APPROVED_RELEASE` in the API environment to a tag present in
 `packages/contracts/config/android-releases.json`. With Helm, set
-`api.androidApprovedRelease`. The default is empty: no APK is advertised until
-the installation operator selects an approved release. For the published
-bootstrap candidate:
+`api.androidApprovedRelease`. The default is empty. The installation advertises
+an APK only after the operator selects an approved release. This example selects
+Android 0.1.2.
 
 ```yaml
 api:
-  androidApprovedRelease: android-candidate-2-0.1.0-rc.2
+  androidApprovedRelease: android-v14-0.1.2
 ```
 
 This selects an existing signed release; it does not compile, sign, install or
@@ -44,7 +44,7 @@ enabled.
 ## Administrator and MDM access
 
 OpenTriage Admin access remains authenticated and authorized. The APK itself is
-intentionally a **public immutable GitHub prerelease**, so its versioned URL is
+published as a **public immutable GitHub release**, so its versioned URL is
 usable directly by administrators and MDM catalogs without an OpenTriage cookie.
 Knowledge of the URL grants no API, clinician or installation access. It is the
 same digest and signing identity for every agency and installation selecting that
@@ -56,30 +56,28 @@ independently of the app-specific CA supplied during pairing. Configure any MDM
 download client and its network to reach the immutable hosting URL; never forward
 an OpenTriage session cookie to the MDM or hosting provider.
 
-Candidate 2 is the bootstrap artifact verified by ticket 013. Its Android 13
-in-place upgrade evidence does not claim later OIDC/photo/audio features,
-physical camera quality, actual Intune/Headwind/MDMesh enrollment, or production
-rollout acceptance. Those remain the corresponding implementation and acceptance
-tickets.
+Android 0.1.2 passed a signed in-place upgrade from version code 13 on an
+Android 13 emulator. Physical device testing, MDM enrollment and fleet rollout
+remain separate checks.
 
 ## Download and install verification
 
 With the Android SDK and JDK configured, verify the actual hosted artifact:
 
 ```sh
-npm run android:verify:download -- --release android-candidate-2-0.1.0-rc.2
+npm run android:verify:download -- --release android-v14-0.1.2
 ```
 
 The command follows the same bounded redirect and digest checks as the API, then
 uses `aapt` and `apksigner` to check the downloaded package, version,
 non-debuggable release flag and production signing certificate. Public evidence
-is written under ignored `.local/android-download-validation/2/`. It never reads
+is written under ignored `.local/android-download-validation/14/`. It never reads
 the signing key and never downloads or publishes test instrumentation.
 
 Only after reserving a disposable emulator, add the installation check:
 
 ```sh
-npm run android:verify:download -- --release android-candidate-2-0.1.0-rc.2 \
+npm run android:verify:download -- --release android-v14-0.1.2 \
   --install --serial 127.0.0.1:15563
 ```
 

@@ -37,6 +37,7 @@ test('superseded candidates remain offline test evidence and cannot be selected 
  assert.deepEqual(catalog.signingIdentity,legacy.signingIdentity);
  assert(catalog.releases.some(entry=>entry.tag==='android-v9-0.1.0-rc.9'));
  assert(catalog.releases.some(entry=>entry.tag==='android-v13-0.1.1-rc3'));
+ assert(catalog.releases.some(entry=>entry.tag==='android-v14-0.1.2'));
  assert.deepEqual(legacy.releases.map(entry=>entry.descriptor.versionCode),[12,8,6,5,4,2,1]);
  for(const entry of legacy.releases){
   assert.deepEqual(parseAndroidReleaseDescriptor(entry.descriptor),entry.descriptor);

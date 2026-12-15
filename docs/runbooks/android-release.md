@@ -4,7 +4,8 @@
 
 Android 0.1.0 shipped as RC9 (`android-v9-0.1.0-rc.9`, version code 9).
 Android 0.1.1 shipped as RC3 (`android-v13-0.1.1-rc3`, version code 13).
-Retain both stable releases with their original tags, signed APKs and evidence.
+Android 0.1.2 shipped as `android-v14-0.1.2` (version code 14).
+Retain all stable releases with their original tags, signed APKs and evidence.
 
 Keep final releases for each patch version and the latest candidate while its
 final release is pending. Remove superseded candidate releases after removing
