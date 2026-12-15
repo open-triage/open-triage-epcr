@@ -1,6 +1,11 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 
+// Query logs include bound parameters, which can contain clinical and identity data.
+export function databaseLoggingEnabled(environment: NodeJS.ProcessEnv): boolean {
+  return environment.NODE_ENV === "development" && environment.DATABASE_LOGGING === "true";
+}
+
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
@@ -15,7 +20,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
           type: "postgres" as const,
           url,
           synchronize: false,
-          logging: process.env.DATABASE_LOGGING === "true"
+          logging: databaseLoggingEnabled(process.env)
         };
       }
     })

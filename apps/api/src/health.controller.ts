@@ -18,7 +18,7 @@ export class HealthController {
   /** Non-secret diagnostics for detecting stale worktrees and wrong local databases. */
   @Get("details")
   async getDevelopmentDetails(): Promise<Record<string, unknown>> {
-    if (process.env.NODE_ENV === "production") throw new NotFoundException();
+    if (process.env.NODE_ENV !== "development") throw new NotFoundException();
     const rows = await this.dataSource.query<DatabaseIdentityRow[]>(`
       select current_database() database_name, current_setting('server_version') postgres_version
     `);
@@ -29,7 +29,7 @@ export class HealthController {
       runtime: {
         workingDirectory: process.cwd(),
         buildSha: process.env.OPEN_TRIAGE_BUILD_SHA ?? null,
-        nodeEnvironment: process.env.NODE_ENV ?? "development"
+        nodeEnvironment: process.env.NODE_ENV
       },
       database: {
         name: rows[0].database_name,

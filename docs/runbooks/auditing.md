@@ -281,8 +281,9 @@ Before production rollout, establish protected archival and backups, monitoring
 for audit-write failures and storage growth, clock synchronization, reviewed
 retention/disposal rules, and procedures for investigating and documenting log
 reviews. Preserve patient/actor/agency identity mappings for as long as their
-events need to be interpreted. Keep `DATABASE_LOGGING` disabled in production so
-SQL parameters do not duplicate audit identifiers into diagnostic logs. Legacy
+events need to be interpreted. The API honors `DATABASE_LOGGING=true` only with
+`NODE_ENV=development`. Use it only with fictional data because SQL parameters
+can copy sensitive values into diagnostic logs. Legacy
 log tables retain their existing retention/immutability properties; displaying
 them here does not change those properties. In particular, historical clinical
 values shown by the dialog remain subject to their source tables’ retention.

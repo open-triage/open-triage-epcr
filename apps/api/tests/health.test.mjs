@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { NotFoundException } from "@nestjs/common";
 import { HealthController } from "../dist/health.controller.js";
+import { databaseLoggingEnabled } from "../dist/database/database.module.js";
 import { ANDROID_API_CAPABILITIES } from "@open-triage/contracts/android-client-protocol";
 
 test("development health details identify the checkout and database without exposing a URL", async () => {
@@ -21,12 +22,18 @@ test("development health details identify the checkout and database without expo
   }
 });
 
-test("runtime identity details are unavailable in production", async () => {
+test("runtime details and SQL parameter logging require explicit development mode", async () => {
   const previous = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
   try {
     const controller = new HealthController({ query: async () => { throw new Error("must not query"); } });
-    await assert.rejects(controller.getDevelopmentDetails(), NotFoundException);
+    for (const mode of ["production", "staging", "test", undefined]) {
+      if (mode === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = mode;
+      await assert.rejects(controller.getDevelopmentDetails(), NotFoundException);
+      assert.equal(databaseLoggingEnabled({ NODE_ENV: mode, DATABASE_LOGGING: "true" }), false);
+    }
+    assert.equal(databaseLoggingEnabled({ NODE_ENV: "development" }), false);
+    assert.equal(databaseLoggingEnabled({ NODE_ENV: "development", DATABASE_LOGGING: "true" }), true);
   } finally {
     if (previous === undefined) delete process.env.NODE_ENV;
     else process.env.NODE_ENV = previous;
