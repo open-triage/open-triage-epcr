@@ -71,11 +71,11 @@ jobs:
           assert(!gh('releases?per_page=100').some(release=>release.tag_name===tag),'Published releases must never be replaced');
           writeFileSync(`${process.env.RUNNER_TEMP}/preflight-evidence.json`,JSON.stringify({status:'passed',command:'npm run check:ci',sourceCommit:source,workflowRun:id,nativeAcceptance:{status:'passed',command:'npm run android:test -- --skip-build',sourceCommit:source,workflowRun:id}},null,2));
           NODE
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
           log-accepted-android-sdk-licenses: false

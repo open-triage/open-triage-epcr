@@ -12,15 +12,24 @@ test('Android verifies the Gradle distribution and ships the matching official w
   // Verify both artifacts against https://gradle.org/release-checksums/ on upgrades.
   // Gradle validates the distribution at download time, but runs the wrapper JAR first.
   const entries = properties.trim().split(/\r?\n/);
-  assert.deepEqual(entries.filter(line => line.startsWith('distributionUrl=')),
-    ['distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14.9-all.zip']);
-  assert.deepEqual(entries.filter(line => line.startsWith('distributionSha256Sum=')),
-    ['distributionSha256Sum=03b5f470430443797780e50294008d7fc61d4a289ae77ef22b1304751da12d14']);
+  assert.deepEqual(entries.filter(line => /^\s*distributionUrl\b/.test(line)),
+    ['distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-all.zip']);
+  assert.deepEqual(entries.filter(line => /^\s*distributionSha256Sum\b/.test(line)),
+    ['distributionSha256Sum=69da9326e9172e435e986b750a438985ebd0b5ba2b908150f4e04b3be18f15d1']);
   assert.equal(createHash('sha256').update(jar).digest('hex'),
-    'ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0');
+    '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8');
 });
 
-test('every Android SDK setup declares current packages rather than relying on retired action defaults', async () => {
+test('the app and generated Capacitor builds use the same Gradle 9 compatible Android plugin', async () => {
+  const plugin = /classpath 'com\.android\.tools\.build:gradle:([\d.]+)'/;
+  const version = async file => plugin.exec(await readFile(new URL('../android/' + file, import.meta.url), 'utf8'))?.[1];
+  const app = await version('build.gradle');
+  // Gradle 9.6 removed the InternalProblems API used by Android Gradle Plugin 8.
+  assert.ok(Number.parseInt(app, 10) >= 9, 'Update the Android plugin with the Gradle wrapper');
+  assert.equal(await version('settings.gradle'), app, 'Keep the Capacitor buildscript constraint in sync');
+});
+
+test('every Android SDK setup pins the action and declares current packages', async () => {
   let setups = 0;
   for (const file of await readdir(workflows)) {
     if (!/\.ya?ml$/.test(file)) continue;
@@ -28,6 +37,7 @@ test('every Android SDK setup declares current packages rather than relying on r
     for (const job of Object.values(workflow.jobs ?? {})) for (const step of job.steps ?? []) {
       if (!step.uses?.startsWith('android-actions/setup-android@')) continue;
       setups++;
+      assert.match(step.uses, /^android-actions\/setup-android@[0-9a-f]{40}$/, `${file}: pin the Android SDK action by commit`);
       assert.equal(typeof step.with?.packages, 'string', `${file}: explicitly configure Android SDK packages`);
       const packages = step.with.packages.trim().split(/\s+/);
       assert(packages.includes('platform-tools'), `${file}: platform-tools required for actual device checks`);

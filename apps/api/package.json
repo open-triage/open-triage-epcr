@@ -24,12 +24,12 @@
     "@nestjs/platform-express": "^12.7.0",
     "@nestjs/typeorm": "^12.0.3",
     "@open-triage/contracts": "0.2.1",
-    "dotenv": "^17.4.2",
-    "fontkit": "2.0.4",
+    "dotenv": "^18.0.10",
+    "fontkit": "3.0.0",
     "ipaddr.js": "2.5.0",
-    "openid-client": "6.8.8",
-    "pdfkit": "0.17.2",
-    "pg": "^8.23.0",
+    "openid-client": "6.9.1",
+    "pdfkit": "0.21.0",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "sharp": "0.35.6",
@@ -38,8 +38,8 @@
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
     "@types/fontkit": "2.0.8",
-    "@types/node": "^22.18.0",
-    "@types/pdfkit": "0.17.5",
+    "@types/node": "^26.6.12",
+    "@types/pdfkit": "0.17.7",
     "pdfjs-dist": "5.4.624",
     "typescript": "^5.9.2"
   }

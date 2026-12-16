@@ -619,12 +619,30 @@ test("Mobile WEST documents multiple findings and keeps the calculated level vis
   await choose.click();
   await expect(referral).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await dialog.locator(".time-picker-trigger").click();
+  const trigger = dialog.locator(".time-picker-trigger");
+  // Select a wheel as soon as the picker opens, before the next animation frame.
+  await trigger.evaluate(button => {
+    const field = button.parentElement!;
+    const observer = new MutationObserver(() => {
+      const minute = field.querySelector<HTMLElement>('[role="spinbutton"][aria-label="Minute"]');
+      if (!minute) return;
+      observer.disconnect();
+      minute.focus();
+    });
+    observer.observe(field, { childList: true });
+  });
+  await trigger.click();
   const timePicker = page.getByRole("dialog", { name: "Select clinical time" });
+  const minute = timePicker.getByRole("spinbutton", { name: "Minute" });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(minute).toBeFocused();
   // Minute and hour wrap independently in the time wheel.
-  await timePicker.getByRole("spinbutton", { name: "Minute" }).press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await expect(minute).toHaveAttribute("aria-valuenow", "0");
   await timePicker.getByRole("spinbutton", { name: "Hour" }).press("ArrowUp");
+  await expect(timePicker.locator("output")).toContainText("07:00");
   await timePicker.getByRole("button", { name: "Use date & time" }).click();
+  await expect(trigger).toContainText("07:00");
   await choose.click();
   await expect(referral).toHaveCount(1);
   await page.keyboard.press("Escape");

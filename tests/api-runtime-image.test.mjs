@@ -52,6 +52,19 @@ test("the API container separates its build toolchain from the production runtim
   assert.match(runtime, /^CMD \["node", "apps\/api\/dist\/main\.js"\]$/m);
 });
 
+test("the API image checks Node and native dependencies in the final Alpine stage", async () => {
+  const dockerfile = await readFile(dockerfilePath, "utf8");
+  const runtime = dockerfile.slice(dockerfile.search(/^FROM \S+ AS runtime$/m));
+  const packages = runtime.match(/apk add (.*)/)?.[1].split(/\s+/) ?? [];
+  for (const library of ["libatomic", "libstdc++"]) {
+    assert.ok(packages.includes(library), `Missing Node runtime library ${library}`);
+  }
+  const check = runtime.indexOf(`RUN node -e "require('sharp')"`);
+  for (const step of ["COPY --from=dependencies /usr/local/bin/node", "COPY --from=dependencies /workspace/", "USER node"]) {
+    assert.ok(runtime.includes(step) && runtime.indexOf(step) < check, `Verify the runtime after ${step}`);
+  }
+});
+
 test("the pruned runtime explicitly retains approved database operations and their assets", async () => {
   const [dockerfile, databasePackageText] = await Promise.all([
     readFile(dockerfilePath, "utf8"),
