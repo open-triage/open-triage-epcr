@@ -34,7 +34,7 @@ RUN npm ci --omit=dev \
 # Copy the Node executable and production dependencies without npm, Corepack or Yarn.
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
 RUN apk upgrade --no-cache \
-    && apk add --no-cache ca-certificates ffmpeg libstdc++ tzdata \
+    && apk add --no-cache ca-certificates ffmpeg libatomic libstdc++ tzdata \
     && addgroup -g 1000 node && adduser -D -u 1000 -G node node
 COPY --from=dependencies /usr/local/bin/node /usr/local/bin/node
 WORKDIR /workspace
@@ -76,6 +76,8 @@ RUN mkdir -p defines/catalog/local defines/forms/local defines/validation/local 
 COPY supabase/migrations supabase/migrations
 
 USER node
+# The copied Node executable and native modules must load with only the runtime libraries.
+RUN node -e "require('sharp')"
 EXPOSE 3001
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
   CMD ["node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
