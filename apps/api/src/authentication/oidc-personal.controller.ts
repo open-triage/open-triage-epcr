@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Query, Header, Headers, HttpCode, Post, Req, Res,UnauthorizedException,HttpException } from "@nestjs/common";
 import { ClinicianSessionService } from "../sessions/clinician-session.service.js";
-import { sessionToken,SESSION_COOKIE,cookieOptions,clearSessionCookie, type SessionCookieResponse } from "../sessions/clinician-session.controller.js";
+import { sessionToken,setSessionCookie,clearSessionCookie, type SessionCookieResponse } from "../sessions/clinician-session.controller.js";
 import { validateReauthenticate } from "../sessions/clinician-session.validation.js";
 import { OidcPersonalService } from "./oidc-personal.service.js";
 export const PERSONAL_COOKIE="open_triage_oidc_personal";
@@ -56,7 +56,7 @@ export class OidcPersonalController {
   if(intent!=='1')throw new UnauthorizedException({code:'login.identityUnavailable'});
   let token:string|undefined;try{token=sessionToken(request);}catch{ /* First delivery has no issued session yet. */ }
   const result=await this.personal.nativeFinish(body,token);
-  if(result.created)response.cookie(SESSION_COOKIE,result.created.sessionToken,cookieOptions(result.created.session.expiresAt));
+  if(result.created)setSessionCookie(response,result.created);
   return {outcome:result.outcome,...(result.session?{session:result.session}:{})};
  }
  @Post("reauthenticate") @HttpCode(200) @Header("Cache-Control","no-store, private")

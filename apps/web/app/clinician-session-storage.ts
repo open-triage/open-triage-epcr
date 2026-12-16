@@ -1,5 +1,5 @@
 import type {AuthenticatedSession} from "@open-triage/contracts";
-import {bindBrowserOrganization} from "./browser-api";
+import {bindBrowserOrganization, browserRequestConfiguration} from "./browser-api";
 import {INSTALLATION_SESSION_HINT_KEY} from "./installation-transition-generation";
 
 export const CLINICIAN_SESSION_STORAGE_KEY = "open-triage.clinician-session.v1";
@@ -28,8 +28,19 @@ export function sessionRequestToken(session: AuthenticatedSession): string {
   return session.csrfToken ?? session.accessToken ?? "";
 }
 
+// A server JSON response may contain more than its TypeScript interface.
+// Persist only public session metadata, including in nested agency records.
+const publicFields = [
+  "productionWorkflow", "authenticationSource", "nextAuthenticationSource", "personallyAuthenticatedAt",
+  "personalAuthenticationPurpose", "installationOwner", "installationSuperadmin", "homeOrganizationId",
+  "agencies", "csrfToken", "user", "organization", "startedAt", "expiresAt", "passwordChangeRequired",
+  "capabilities", "workspaceAvailable", "id", "displayName", "name", "groupId", "state", "revision",
+  "enabledAt", "parentOrganizationId", "hostname", "active", "timeZone"
+];
+
 export function storeClinicianSession(storage: Pick<Storage, "setItem"> & Partial<Pick<Storage,"removeItem">>, session: AuthenticatedSession): void {
-  storage.setItem(CLINICIAN_SESSION_STORAGE_KEY, JSON.stringify(session));
+  const fields = browserRequestConfiguration().mode === "static" ? [...publicFields, "accessToken"] : publicFields;
+  storage.setItem(CLINICIAN_SESSION_STORAGE_KEY, JSON.stringify(session, fields));
   storage.removeItem?.(INSTALLATION_SESSION_HINT_KEY);
   bindBrowserOrganization(session.organization?.id);
 }

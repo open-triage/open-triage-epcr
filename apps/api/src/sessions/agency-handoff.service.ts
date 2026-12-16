@@ -1,18 +1,17 @@
 import {Injectable,ForbiddenException,UnauthorizedException,BadRequestException} from '@nestjs/common';
 import {InjectDataSource} from '@nestjs/typeorm';
 import {DataSource,type EntityManager} from 'typeorm';
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import { issueOpaqueToken, tokenDigest as digest } from "./session-tokens.js";
+import { randomUUID } from "node:crypto";
 import {SYNTHETIC_DEMO_FIXTURE} from '@open-triage/contracts';
 import {ClinicianSessionService,type CreatedSession} from './clinician-session.service.js';
 import {AgencyDirectoryService,registeredAgencyOrigin} from './agency-directory.service.js';
 import {agencyRequest} from './agency-context.js';
 import {mutationRows} from '../database/mutation-result.js';
 import {encryptAgencyCredential} from '../authentication/agency-oidc-keys.js';
-const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
-const secret=()=>randomBytes(32).toString('base64url');
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const invalid=()=>new UnauthorizedException({code:'auth.agencyHandoffInvalid'});
-function replacementCsrf(value:unknown):string{if(value===undefined)return secret();if(typeof value!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value))throw invalid();return value;}
+function replacementCsrf(value:unknown):string{if(value===undefined)return issueOpaqueToken();if(typeof value!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(value))throw invalid();return value;}
 function command(value:unknown,keys:string[],optional:string[]=[]):Record<string,string>{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)&&!optional.includes(k))||keys.some(k=>typeof (value as Record<string,unknown>)[k]!=='string'||String((value as Record<string,unknown>)[k]).length>128))throw new BadRequestException({code:'auth.agencyHandoffInvalid'});
  return value as Record<string,string>;
@@ -37,7 +36,7 @@ export class AgencyHandoffService {
    const [source]=await manager.query<Array<{id:string;authentication_source:string;oidc_group_id:string|null;csrf_sha256:string}>>(
     'select id,authentication_source,oidc_group_id,csrf_sha256 from app_identity.app_session where token_sha256=$1 and revoked_at is null for update',[digest(token)]);
    if(!source||source.csrf_sha256===digest(csrf))throw invalid();
-   const replacement=secret();
+   const replacement=issueOpaqueToken();
    const encrypted=source.authentication_source==='oidc'
     ?await encryptAgencyCredential(manager,csrf,source.oidc_group_id!,`csrf:${digest(replacement)}`):null;
    await manager.query(`insert into app_identity.app_session select (jsonb_populate_record(null::app_identity.app_session,to_jsonb(s)||jsonb_build_object(
@@ -92,7 +91,7 @@ export class AgencyHandoffService {
   });
  }
  async challenge(input:unknown,targetToken?:string){
-  const body=command(input,['transactionId']),origin=this.origin(),correlation=secret();
+  const body=command(input,['transactionId']),origin=this.origin(),correlation=issueOpaqueToken();
   const result=await this.database.transaction(async manager=>{
    const row=await this.row(manager,body.transactionId!,true);if(row.target_origin!==origin||row.issued_at)throw invalid();
    await this.target(manager,row);await this.sameTargetUser(manager,row,targetToken);
@@ -101,7 +100,7 @@ export class AgencyHandoffService {
   });return {...result,correlation};
  }
  async issue(token:string,input:unknown){
-  const body=command(input,['transactionId','verifier','challengeHash']),origin=this.origin(),code=secret();
+  const body=command(input,['transactionId','verifier','challengeHash']),origin=this.origin(),code=issueOpaqueToken();
   if(!await this.agencies.allowsOrigin(origin))throw invalid();
   if(!/^[A-Za-z0-9_-]{43}$/.test(body.verifier!)||!/^[a-f0-9]{64}$/.test(body.challengeHash!))throw invalid();
   return this.database.transaction(async manager=>{
@@ -128,7 +127,7 @@ export class AgencyHandoffService {
     where s.id=$1 and s.authentication_source='local' and s.revoked_at is not null and s.revocation_reason='agency_handoff'
      and s.expires_at>clock_timestamp() and c.credential_version=s.credential_version and not c.must_change_password for update of s`,[row.source_session_id]);if(!source.length||source[0].csrf_sha256===digest(csrf))throw invalid();
    if(targetToken)await manager.query("update app_identity.app_session set revoked_at=clock_timestamp(),revocation_reason='agency_handoff' where token_sha256=$1 and user_id=$2 and revoked_at is null",[digest(targetToken),row.user_id]);
-   const token=secret();
+   const token=issueOpaqueToken();
    await manager.query(`insert into app_identity.app_session select (jsonb_populate_record(null::app_identity.app_session,to_jsonb(s)||jsonb_build_object(
     'id',gen_random_uuid(),'token_sha256',$2::text,'csrf_sha256',$3::text,'organization_id',$4::uuid,'browser_origin',$5::text,
     'revoked_at',null,'revocation_reason',null,'last_activity_at',clock_timestamp(),'installation_registration_id',null))).*

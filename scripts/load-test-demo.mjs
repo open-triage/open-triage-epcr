@@ -125,8 +125,9 @@ try {
   }));
   const failed = workers.filter(result => result.status === 'rejected');
   if (failed.length) throw new Error(`${failed.length} worker(s) failed: ${failed[0].reason.message}`);
-} catch (error) {
-  failure = error.message;
+} catch {
+  // Never publish arbitrary exception text, URLs, or data returned by a server.
+  failure = phase === 'setup' ? 'Load test setup failed' : 'Load test worker failed';
 } finally {
   phase = 'cleanup';
   for (const report of reports) {

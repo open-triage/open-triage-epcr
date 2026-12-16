@@ -86,7 +86,7 @@ integration('device-scoped revocation races, live authority, re-enrollment and i
  const originalCredential=(await admin.query('select credential_version,password_verifier from app_identity.local_credential where user_id=$1',[userId])).rows[0];
  await admin.query('begin');
  await admin.query('select id from app_identity.installation_registration where id=$1 for update',[ignoredBinding.installation.id]);
- const missingCookiePassword=run(undefined,()=>sessions.changePassword(absentCookie.sessionToken,{currentPassword:password,newPassword:'Denied replacement password 99!',csrfToken:absentCookie.session.csrfToken}));
+ const missingCookiePassword=run(undefined,()=>sessions.rotateLocalCredential(absentCookie.sessionToken,{currentPassword:password,newPassword:'Denied replacement password 99!',csrfToken:absentCookie.session.csrfToken}));
  const rejectedPassword=assert.rejects(missingCookiePassword,/session has ended|valid CSRF token/);
  rejectedPassword.catch(()=>{});
  let waiting=false;
@@ -103,12 +103,12 @@ integration('device-scoped revocation races, live authority, re-enrollment and i
  await admin.query(`update app_identity.local_credential set must_change_password=true,temporary_password_expires_at=now()+interval '2 hours' where user_id=$1`,[userId]);
  const fresh=await login(reenrolled.credential);assert.equal(fresh.session.passwordChangeRequired,true);
  // Password completion must copy the server-owned association and preserve device scope.
- const replacement=await run(reenrolled.credential,()=>sessions.changePassword(fresh.sessionToken,{currentPassword:password,newPassword:'Device replacement password 84!',csrfToken:fresh.session.csrfToken}));
+ const replacement=await run(reenrolled.credential,()=>sessions.rotateLocalCredential(fresh.sessionToken,{currentPassword:password,newPassword:'Device replacement password 84!',csrfToken:fresh.session.csrfToken}));
  assert.equal((await admin.query(`select installation_registration_id from app_identity.app_session where token_sha256=$1`,[digest(replacement.sessionToken)])).rows[0].installation_registration_id,reenrolled.installation.id);
  await admin.query(`update app_identity.operational_unit set active=false where id=$1`,[unitId]);
  assert.equal((await run(reenrolled.credential,()=>sessions.getAuthenticated(replacement.sessionToken))).user.id,userId);
  await assert.rejects(run(reenrolled.credential,()=>enrollment.current(reenrolled.credential)),/Enrollment required/);
- const noUnitReplacement=await run(reenrolled.credential,()=>sessions.changePassword(replacement.sessionToken,{currentPassword:'Device replacement password 84!',newPassword:'Device unpaired password 96!',csrfToken:replacement.session.csrfToken}));
+ const noUnitReplacement=await run(reenrolled.credential,()=>sessions.rotateLocalCredential(replacement.sessionToken,{currentPassword:'Device replacement password 84!',newPassword:'Device unpaired password 96!',csrfToken:replacement.session.csrfToken}));
  assert.equal((await admin.query('select installation_registration_id from app_identity.app_session where token_sha256=$1',[digest(noUnitReplacement.sessionToken)])).rows[0].installation_registration_id,null,'password completion must not copy an inactive pairing');
  assert.equal((await run(undefined,()=>enrollment.inventory('admin',unitId))).items.length,6);
  assert.equal((await admin.query(`select unit_id from app_identity.installation_registration where id=$1`,[first.installation.id])).rows[0].unit_id,unitId);

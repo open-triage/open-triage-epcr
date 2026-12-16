@@ -114,16 +114,18 @@ public class OpenTriageConnectionPlugin extends LifecycleBoundPlugin {
         if (policy.blocked()) throw new ManagedFailure("MANAGED_BLOCKED");
         if (policy.managed() && !policy.matches(connection)) throw new ManagedFailure("MANAGED_CONFLICT");
     }
-    private void allowedCandidate(TrustedConnection connection) throws Exception {
-        var policy = sampledPolicy();
-        if (policy.blocked()) throw new ManagedFailure("MANAGED_BLOCKED");
-        if (policy.managed() && !policy.matches(connection)) throw new ManagedFailure("MANAGED_CONFLICT");
+    private long allowedCandidate(TrustedConnection connection) throws Exception {
+        synchronized (policyLock) {
+            var policy = sampledPolicy();
+            if (policy.blocked()) throw new ManagedFailure("MANAGED_BLOCKED");
+            if (policy.managed() && !policy.matches(connection)) throw new ManagedFailure("MANAGED_CONFLICT");
+            return revisions.current();
+        }
     }
     private TrustedConnection.Reply candidateRequest(TrustedConnection connection, String path, String method, JSONObject headers, String body) throws Exception {
-        allowedCandidate(connection); long generation = revisions.current();
+        long generation = allowedCandidate(connection);
         var reply = connection.request(path, method, headers, body);
-        allowedCandidate(connection);
-        if (destroyed || Thread.currentThread().isInterrupted() || generation != revisions.current()) throw new ManagedFailure("MANAGED_BLOCKED");
+        if (destroyed || Thread.currentThread().isInterrupted() || generation != allowedCandidate(connection)) throw new ManagedFailure("MANAGED_BLOCKED");
         return reply;
     }
     private void compatibleApi(TrustedConnection connection, boolean candidate) throws Exception {
@@ -158,8 +160,7 @@ public class OpenTriageConnectionPlugin extends LifecycleBoundPlugin {
     private interface Operation { JSObject run() throws Exception; }
     private void execute(PluginCall call, Operation operation) {
         withReplyRealm(call, () -> {
-            String url = getBridge().getWebView().getUrl();
-            if (url == null || !url.startsWith("https://localhost/")) { rejectCall(call, "Unapproved UI origin", "CONNECTION_FAILED"); return; }
+            if (!approvedUiOrigin()) { rejectCall(call, "Unapproved UI origin", "CONNECTION_FAILED"); return; }
             executor.execute(() -> {
                 try {
                     if (destroyed) throw new IllegalStateException("Runtime closed");
@@ -217,8 +218,7 @@ public class OpenTriageConnectionPlugin extends LifecycleBoundPlugin {
     }
     @PluginMethod public void openPdf(PluginCall call) {
         withReplyRealm(call, () -> {
-        String uiUrl = getBridge().getWebView().getUrl();
-        if (uiUrl == null || !uiUrl.startsWith("https://localhost/")) { rejectCall(call, "Unapproved UI origin", "CONNECTION_FAILED"); return; }
+        if (!approvedUiOrigin()) { rejectCall(call, "Unapproved UI origin", "CONNECTION_FAILED"); return; }
         String id = call.getString("operationId", "");
         try { NativePdfSessions.begin(this, id); }
         catch (Exception invalid) { rejectCall(call, "PDF unavailable", "CONNECTION_FAILED"); return; }
@@ -335,22 +335,24 @@ public class OpenTriageConnectionPlugin extends LifecycleBoundPlugin {
         candidate = null; pairing = null;
         JSONObject artifact = TrustedConnection.artifact(call.getString("artifact", ""), System.currentTimeMillis());
         TrustedConnection next = active == null ? new TrustedConnection(artifact.getString("origin"), artifact.getString("caPem")) : active.enrollmentCandidate(artifact.getString("origin"), artifact.getString("caPem"));
-        allowedCandidate(next);
+        long generation = allowedCandidate(next);
         compatibleApi(next, true);
-        long generation = revisions.current();
         TrustedConnection.Reply current = candidateRequest(next, "/api/installations/current", "GET", new JSONObject(), null);
         if (current.status() != 200) throw new IllegalStateException("Connection failed");
-        if (generation != revisions.current()) throw new ManagedFailure("MANAGED_BLOCKED");
+        if (generation != allowedCandidate(next)) throw new ManagedFailure("MANAGED_BLOCKED");
         TrustedConnection.Reply response = candidateRequest(next, "/api/installations/preview", "POST", new JSONObject().put("content-type", "application/json").put("x-installation-enrollment", "1"), new JSONObject().put("token", artifact.getString("token")).toString());
         if (response.status() != 201 && response.status() != 200) throw new IllegalStateException("Pairing rejected");
-        allowedCandidate(next);
-        if (generation != revisions.current()) throw new ManagedFailure("MANAGED_BLOCKED");
         JSONObject preview = new JSONObject(response.body());
         JSObject result = new JSObject(); result.put("origin", next.origin);
         for (String key : new String[]{"organizationName", "unitName", "callSign"}) result.put(key, preview.getString(key));
         result.put("installationName", preview.optString("installationName", preview.getString("unitName")));
-        candidate = next; pairing = artifact;
-        pairing.put("reassign", new JSONObject(current.body()).optBoolean("enrolled", false));
+        artifact.put("reassign", new JSONObject(current.body()).optBoolean("enrolled", false));
+        // Keep policy observation live during network I/O. Only publication of
+        // the preview and the final revision check share the observer lock.
+        synchronized (policyLock) {
+            if (generation != allowedCandidate(next)) throw new ManagedFailure("MANAGED_BLOCKED");
+            candidate = next; pairing = artifact;
+        }
         return result;
     }); }
     @PluginMethod public void confirm(PluginCall call) { execute(call, () -> {
@@ -373,7 +375,7 @@ public class OpenTriageConnectionPlugin extends LifecycleBoundPlugin {
     private JSObject finishEnrollment(boolean firstRequest) throws Exception {
         if (pendingEnrollment == null) throw new IllegalStateException("No pending enrollment");
         TrustedConnection next = TrustedConnection.restore(pendingEnrollment.getJSONObject("candidate"));
-        allowedCandidate(next); long generation = revisions.current();
+        long generation = allowedCandidate(next);
         pendingOutcome = null;
         if (!firstRequest) {
             TrustedConnection recovered = NativeEnrollmentAttempt.resultConnection(pendingEnrollment, System.currentTimeMillis());
@@ -685,12 +687,13 @@ public class OpenTriageConnectionPlugin extends LifecycleBoundPlugin {
             throw new IllegalStateException("Sign-in return unavailable");
         }
         JSONObject body = new JSONObject(reply.body());
-        String outcome = body.getString("outcome");
-        if (outcome.equals("succeeded")) {
-            vault.savePersonalContinuation(active, body.getJSONObject("session"));
-        } else vault.write(active);
-        if (!outcome.equals("waiting")) vault.pendingAuthentication(null);
-        result.put("outcome", outcome); return result;
+        var outcome = NativeAuthentication.finishOutcome(body);
+        switch (outcome) {
+            case SUCCEEDED -> vault.savePersonalContinuation(active, body.getJSONObject("session"));
+            case WAITING, FAILED, PENDING, DENIED -> vault.write(active);
+        }
+        if (outcome != NativeAuthentication.Outcome.WAITING) vault.pendingAuthentication(null);
+        result.put("outcome", outcome.name().toLowerCase(java.util.Locale.ROOT)); return result;
     }); }
     @Override protected void handleOnDestroy() {
         closeReplies();

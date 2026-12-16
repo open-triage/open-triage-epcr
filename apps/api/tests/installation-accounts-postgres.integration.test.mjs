@@ -35,7 +35,7 @@ integration('installation accounts bootstrap, authenticate and recover without a
     assert.equal(login.session.organization,null);
     assert.equal(login.session.installationOwner,true);
     assert.equal(login.session.passwordChangeRequired,true);
-    const changed=await sessions.changePassword(login.sessionToken,{currentPassword:password,newPassword:'Installation-Permanent-84!',csrfToken:login.session.csrfToken});
+    const changed=await sessions.rotateLocalCredential(login.sessionToken,{currentPassword:password,newPassword:'Installation-Permanent-84!',csrfToken:login.session.csrfToken});
     assert.equal(changed.session.organization,null);
     assert.equal((await sessions.getAuthenticated(changed.sessionToken)).installationOwner,true);
     assert.deepEqual((await directory.list(changed.sessionToken)).agencies,[]);

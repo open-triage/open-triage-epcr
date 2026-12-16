@@ -29,7 +29,7 @@ export function validateReauthenticate(input: unknown, organizationAuthenticatio
   return { currentPassword, ...(forcePersonalAuthentication === true ? { forcePersonalAuthentication: true as const } : {}) };
 }
 
-export function validateChangePassword(input: unknown): ChangePasswordCommand {
+export function validateCredentialRotation(input: unknown): ChangePasswordCommand {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new BadRequestException("Current password, new password, and CSRF token are required");
   }

@@ -63,7 +63,7 @@ final class TrustedConnection {
             trust.init((KeyStore) null);
         } else {
             // Explicit supplied CA roots, not an SSL-error bypass or unverified first fetch.
-            if (!caPem.matches("(?s)(\\s*-----BEGIN CERTIFICATE-----\\s+[A-Za-z0-9+/=\\s]+-----END CERTIFICATE-----\\s*)+")) throw new IllegalArgumentException("Invalid public CA");
+            validateCertificateBundle(caPem);
             KeyStore store = KeyStore.getInstance(KeyStore.getDefaultType());
             store.load(null);
             var certificates = CertificateFactory.getInstance("X.509").generateCertificates(new ByteArrayInputStream(caPem.getBytes(StandardCharsets.US_ASCII)));
@@ -84,6 +84,19 @@ final class TrustedConnection {
         tls.init(null, trust.getTrustManagers(), null);
         socketFactory = tls.getSocketFactory();
     }
+    private static void validateCertificateBundle(String pem) {
+        String begin = "-----BEGIN CERTIFICATE-----";
+        String[] blocks = pem.split("-----END CERTIFICATE-----", 18);
+        if (blocks.length < 2 || blocks.length > 17 || !blocks[blocks.length-1].isBlank())
+            throw new IllegalArgumentException("Invalid public CA");
+        for (int i = 0; i < blocks.length-1; i++) {
+            String block = blocks[i].stripLeading();
+            if (!block.startsWith(begin) || block.length() == begin.length() || !Character.isWhitespace(block.charAt(begin.length())) ||
+                    !block.substring(begin.length()).replaceAll("\\s", "").matches("[A-Za-z0-9+/]+={0,2}"))
+                throw new IllegalArgumentException("Invalid public CA");
+        }
+    }
+
     private void checkTrustValidity() throws Exception {
         var now = new java.util.Date(clock.getAsLong());
         for (var certificate : caCertificates) certificate.checkValidity(now);

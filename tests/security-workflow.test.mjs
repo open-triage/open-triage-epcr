@@ -90,3 +90,20 @@ test('host API and Android emulator jobs install FFmpeg before running audio tes
   }
   checkAudioDependencies([install, emulator], 'emulator');
 });
+
+test('all third-party steps and reusable workflows use immutable commits', async () => {
+  function check(value, file) {
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.uses === 'string' && !value.uses.startsWith('./') && !value.uses.startsWith('actions/')) {
+      assert.match(value.uses, /@[0-9a-f]{40}$/, file + ' must pin ' + value.uses);
+    }
+    for (const child of Object.values(value)) check(child, file);
+  }
+  for (const folder of ['workflows', 'actions']) {
+    const directory = new URL('../.github/' + folder + '/', import.meta.url);
+    for (const file of await readdir(directory, { recursive: true })) {
+      if (/\.ya?ml$/.test(file)) check(await yaml(folder + '/' + file), file);
+    }
+  }
+  assert.throws(() => check({ steps: [{ uses: 'vendor/action@v1' }] }, 'example'), /must pin/);
+});

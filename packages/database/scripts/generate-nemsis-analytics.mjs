@@ -1,3 +1,4 @@
+import { v5 as uuidV5 } from "uuid";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -103,24 +104,12 @@ function sqlShape(element) {
   return { sqlType: type, columns };
 }
 
-function uuidToBytes(uuid) {
-  return Buffer.from(uuid.replaceAll("-", ""), "hex");
-}
-
-function uuidV5(namespace, name) {
-  const digest = createHash("sha1").update(uuidToBytes(namespace)).update(name).digest();
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = digest.subarray(0, 16).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 const mappings = patientCareElements.map((element) => {
   const repeatable = repeatsWithinPatientCareReport(element);
   const shape = sqlShape(element);
   return {
     elementId: element.id,
-    applicationId: uuidV5(APPLICATION_NAMESPACE, `NEMSIS:${element.id}`),
+    applicationId: uuidV5(`NEMSIS:${element.id}`, APPLICATION_NAMESPACE),
     name: element.name,
     groupPath: element.groupPath,
     usage: element.usage,

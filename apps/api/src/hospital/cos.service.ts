@@ -90,8 +90,6 @@ export class CosService {
     if(body.pdfLinkId!==undefined&&(typeof body.pdfLinkId!=='string'||body.pdfLinkId!==''&&!/^\d{6,18}$/.test(body.pdfLinkId)))return invalid();
     const endpoint=cosEndpoint(body.endpoint),settings=connectionSettings(body.settings);
     if(body.authentication!==settings.authentication)return invalid();
-    if(body.replacementSecret!==undefined&&(typeof body.replacementSecret!=='string'||body.replacementSecret.length<1||body.replacementSecret.length>4096||/[\u0000-\u001f\u007f]/.test(body.replacementSecret)))return invalid();
-    if(body.replacementSecret!==undefined&&settings.authentication==='oauth-client-credentials')oauthCredential(body.replacementSecret as string);
     await this.database.transaction(async manager=>{
       const {actor,groupId,state}=await this.locked(token,manager,expected);
       const dependencies=await this.currentForm(manager,groupId);
@@ -115,9 +113,11 @@ export class CosService {
       } satisfies CosMappingDefinition});
       compileMapping(mapping,dependencies.form);
       const credentialId=prior?.credential_id??randomUUID();
-      let credential=prior?.encrypted_credential??null;
+      const replacement=body.replacementSecret===undefined?undefined:validateCosCredential(settings.authentication,body.replacementSecret);
+      // A secret for another authentication scheme must never be reused.
+      let credential=prior?.settings.authentication===settings.authentication?prior.encrypted_credential:null;
       try {
-        if(body.replacementSecret){await generateAgencyKey(manager,groupId,actor.user.id);credential=await encryptAgencyCredential(manager,body.replacementSecret as string,groupId,`hospital-cos:${credentialId}`);}
+        if(replacement!==undefined){await generateAgencyKey(manager,groupId,actor.user.id);credential=await encryptAgencyCredential(manager,replacement,groupId,`hospital-cos:${credentialId}`);}
       }catch {throw new ServiceUnavailableException({code:'hospital.encryptionUnavailable'});}
       // Persist before publishing the database pointer. Failed storage never claims
       // a successful save. An orphan file after rollback remains a valid draft import.
@@ -180,13 +180,12 @@ export class CosService {
   /** Credential-only revision: exact mapping/recipient pins are copied, never regenerated. */
   async rotateCredential(token:string,input:unknown) {
     const body=keys(input,['expectedRevision','replacementSecret']);const expected=revision(body.expectedRevision,1);
-    if(typeof body.replacementSecret!=='string'||body.replacementSecret.length<1||body.replacementSecret.length>4096||/[\u0000-\u001f\u007f]/.test(body.replacementSecret))return invalid();
     await this.database.transaction(async manager=>{
       const {actor,groupId}=await this.locked(token,manager,expected);
       const prior=await this.version(manager,groupId,expected);
-      if(prior.settings.authentication==='oauth-client-credentials')oauthCredential(body.replacementSecret as string);
+      const replacement=validateCosCredential(prior.settings.authentication,body.replacementSecret);
       let credential:CredentialEnvelope;
-      try{await generateAgencyKey(manager,groupId,actor.user.id);credential=await encryptAgencyCredential(manager,body.replacementSecret as string,groupId,`hospital-cos:${prior.credential_id}`);}
+      try{await generateAgencyKey(manager,groupId,actor.user.id);credential=await encryptAgencyCredential(manager,replacement,groupId,`hospital-cos:${prior.credential_id}`);}
       catch{throw new ServiceUnavailableException({code:'hospital.encryptionUnavailable'});}
       await manager.query(`insert into app_identity.hospital_cos_version(group_id,revision,credential_id,endpoint,settings,canonical_mapping,catalog_release_id,form_version_id,encrypted_credential,created_by)
         select group_id,$2,credential_id,endpoint,settings,canonical_mapping,catalog_release_id,form_version_id,$3::jsonb,$4 from app_identity.hospital_cos_version where group_id=$1 and revision=$5`,[groupId,expected+1,JSON.stringify(credential),actor.user.id,expected]);
@@ -237,6 +236,16 @@ export class CosService {
   private async audit(manager:EntityManager,groupId:string,actorId:string,row:Version,operation:string,result='succeeded',mappingOperation?:'import'|'edit') {
     await manager.query(`insert into app_identity.configuration_event(organization_id,actor_id,action,result,form_version_id,catalog_release_id,change_note,content_sha256,details) values($1,$2,$3,$4,$5,$6,$3,$7,$8::jsonb)`,
       [groupId,actorId,`hospital.${operation}`,result,row.form_version_id,row.catalog_release_id,row.canonical_mapping.sha256,JSON.stringify({integration:'cos',revision:Number(row.revision),mappingId:mappingPackage(row.canonical_mapping).definition.id,publication:false,...(mappingOperation?{mappingOperation}:{})})]);
+  }
+}
+
+export function validateCosCredential(authentication:CosConnectionSettings['authentication'],value:unknown):string {
+  if(typeof value!=='string'||!value.trim()||value.length>4096||/[\u0000-\u001f\u007f]/.test(value))return invalid();
+  switch(authentication) {
+    case 'oauth-client-credentials': oauthCredential(value); return value;
+    case 'api-key':
+    case 'bearer-token': return value;
+    default: return invalid();
   }
 }
 

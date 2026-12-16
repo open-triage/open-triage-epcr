@@ -1,6 +1,6 @@
 import {Body,Controller,Header,Headers,HttpCode,Post,Req,Res} from '@nestjs/common';
 import {AgencyHandoffService} from './agency-handoff.service.js';
-import {sessionToken,bearerToken,SESSION_COOKIE,cookieOptions,clearSessionCookie,type SessionCookieResponse} from './clinician-session.controller.js';
+import {sessionToken,bearerToken,setSessionCookie,clearSessionCookie,type SessionCookieResponse} from './clinician-session.controller.js';
 export const AGENCY_HANDOFF_COOKIE='open_triage_agency_handoff';
 export const agencyHandoffCookieOptions={httpOnly:true,secure:true,sameSite:'strict',path:'/api/sessions/agency-handoff',maxAge:90000};
 type Request={headers:{cookie?:string}};
@@ -13,7 +13,7 @@ export class AgencyHandoffController {
  @Post('switch') @Header('Cache-Control','no-store, private')
  async switch(@Body()body:unknown,@Req()request:Request,@Res({passthrough:true})response:SessionCookieResponse,@Headers('authorization')authorization?:string){
   const created=await this.handoffs.switch(sessionToken(request,authorization),body);
-  response.cookie(SESSION_COOKIE,created.sessionToken,cookieOptions(created.session.expiresAt));
+  setSessionCookie(response,created);
   response.clearCookie('open_triage_installation',{httpOnly:true,secure:true,sameSite:'strict',path:'/api'});
   return created.session;
  }
@@ -30,7 +30,7 @@ export class AgencyHandoffController {
  @Post('consume') @Header('Cache-Control','no-store, private')
  async consume(@Body()body:unknown,@Req()request:Request,@Res({passthrough:true})response:SessionCookieResponse){
   const correlation=request.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith(`${AGENCY_HANDOFF_COOKIE}=`))?.slice(AGENCY_HANDOFF_COOKIE.length+1)??'';
-  try{const created=await this.handoffs.consume(body,correlation,optionalToken(request));response.cookie(SESSION_COOKIE,created.sessionToken,cookieOptions(created.session.expiresAt));return created.session;}
+  try{const created=await this.handoffs.consume(body,correlation,optionalToken(request));setSessionCookie(response,created);return created.session;}
   finally{response.clearCookie(AGENCY_HANDOFF_COOKIE,agencyHandoffCookieOptions);}
  }
 }

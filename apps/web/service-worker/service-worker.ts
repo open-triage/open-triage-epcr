@@ -79,6 +79,7 @@ async function cleanIdleShells(): Promise<void> {
 
 self.addEventListener("activate", event => { event.waitUntil(self.clients.claim().then(cleanIdleShells)); });
 self.addEventListener("message", event => {
+  if (event.origin !== self.location.origin) return;
   if (event.data?.type === "UI_UPDATE_IDLE") event.waitUntil(cleanIdleShells());
 });
 

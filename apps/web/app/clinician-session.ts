@@ -142,7 +142,7 @@ export async function endClinicianSession(csrfToken: string): Promise<void> {
   }));
 }
 
-export async function changeClinicianPassword(currentPassword: string, newPassword: string, csrfToken: string): Promise<AuthenticatedSession> {
+export async function rotateClinicianCredential(currentPassword: string, newPassword: string, csrfToken: string): Promise<AuthenticatedSession> {
   const installationGeneration = authenticationInstallationGeneration();
   const url = apiRequestUrl("/api/sessions/password");
   if (!url) throw new Error("Password replacement is unavailable in the static demonstration.");
@@ -161,6 +161,8 @@ export async function changeClinicianPassword(currentPassword: string, newPasswo
 export const CLINICIAN_REAUTHENTICATED_EVENT = "open-triage:session-reauthenticated";
 export class PersonalAuthenticationRedirect extends Error {}
 
+const personalReturnKey = "open-triage.personal-return.v1";
+
 async function navigateToPersonalAuthentication(authorizationUrl: string,settle=true): Promise<never> {
   const url=new URL(authorizationUrl);
   if(url.protocol!=="https:" || url.username || url.password)throw new Error("Invalid personal authentication destination");
@@ -168,6 +170,8 @@ async function navigateToPersonalAuthentication(authorizationUrl: string,settle=
   // before another identity can become visible. Encrypted deadlines are retained.
   const {transitionInstallation}=await import("./installation-transition");
   if(settle)await transitionInstallation(async()=>{});
+  // Only this tab, in this installation generation, is awaiting a browser return.
+  window.sessionStorage.setItem(personalReturnKey, JSON.stringify(authenticationInstallationGeneration()));
   window.location.assign(url.href);
   throw new PersonalAuthenticationRedirect("Personal authentication started");
 }
@@ -202,11 +206,32 @@ export async function beginPersonalClinicianSession(purpose:"login"|"switch",csr
   if(!result)throw new PersonalAuthenticationRedirect("Personal authentication started");
   return navigateToPersonalAuthentication(result.authorizationUrl,false);
 }
-export async function completePersonalClinicianSession():Promise<AuthenticatedSession|null>{
+export async function resumeClinicianSession(stored: AuthenticatedSession | null): Promise<AuthenticatedSession | null> {
+  if (browserRequestConfiguration().mode !== "server") return stored;
+  if (stored) return authenticateRestartedClinicianSession(stored);
+  if (isAndroidRuntime()) return resumeInterruptedNativeClinicianSession();
+  // Query parameters are presentation hints only. The server remains the
+  // authority for an unexpired, cookie-bound personal sign-in.
+  let expected: string | null;
+  try { expected = window.sessionStorage.getItem(personalReturnKey); }
+  catch { return null; }
+  if (!expected || expected !== JSON.stringify(authenticationInstallationGeneration())) return null;
+  const session = await completePersonalClinicianSession();
+  // A parallel configuration request may fail. Preserve the verified identity
+  // for ordinary restart checks before consuming this tab's return marker.
+  if (window.sessionStorage.getItem(personalReturnKey) === expected) {
+    if (session) storeClinicianSession(window.localStorage, session);
+    window.sessionStorage.removeItem(personalReturnKey);
+  }
+  return session;
+}
+
+async function completePersonalClinicianSession():Promise<AuthenticatedSession|null>{
   const generation=authenticationInstallationGeneration(),url=apiRequestUrl("/api/sessions/current");
   if(!url)return null;
   const response=await fetch(url,browserRequestInit({cache:"no-store"}));
   assertAuthenticationInstallationGeneration(generation);
+  if(response.status===401)return null;
   if(!response.ok)throw await platformRequestError(response);
   const session=await response.json() as AuthenticatedSession;
   assertAuthenticationInstallationGeneration(generation);

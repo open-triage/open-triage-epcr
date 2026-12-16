@@ -96,3 +96,14 @@ test('pain mappings compile with only the score field, including legacy scale co
   assert.deepEqual(compileCosMapping(pack({...definition,vitalMappings:[pain]}),painForm).vitalMappings,[pain]);
  }
 });
+
+test('COS requires scalar modes and validates replacement credentials by scheme', async () => {
+ const {validateCosCredential} = await import('../dist/hospital/cos.service.js');
+ for(const field of ['authentication','mode']) assert.throws(()=>connectionSettings({...settings,[field]:[settings[field]]}));
+ for(const scheme of ['api-key','bearer-token','oauth-client-credentials']) {
+  for(const invalid of [undefined, [], '  ', 'key\nvalue', 'x'.repeat(4097)]) assert.throws(()=>validateCosCredential(scheme,invalid));
+ }
+ assert.throws(()=>validateCosCredential('unknown','value'));
+ assert.throws(()=>validateCosCredential('oauth-client-credentials','api-key'));
+ assert.equal(validateCosCredential('api-key','fixture-token'),'fixture-token');
+});

@@ -19,7 +19,7 @@ public class PairingJourneyTest {
     protected ActivityScenario<MainActivity> activity;
     protected String evaluate(String script) throws Exception {
         AtomicReference<String> value = new AtomicReference<>(); CountDownLatch done = new CountDownLatch(1);
-        activity.onActivity(screen -> screen.getBridge().getWebView().evaluateJavascript(script, result -> { value.set(result); done.countDown(); }));
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(script, result -> { value.set(result); done.countDown(); }));
         assertTrue("WebView evaluation timed out", done.await(15, TimeUnit.SECONDS));
         return value.get();
     }

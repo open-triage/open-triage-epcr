@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { prepareFixtures } from './android/fixtures.mjs';
+import { prepareFixtures, readAndroidFixtures } from './android/fixtures.mjs';
 import { fixtureApi as api } from './android/fixture-client.mjs';
 import { runOidcJourney } from './android/oidc-journey.mjs';
 import { runManagedJourneys } from './android/managed-journey.mjs';
@@ -53,7 +53,7 @@ try {
   if (!process.argv.includes('--skip-build')) { run('npm', ['run', 'android:build']); run('npm', ['run', 'build', '-w', '@open-triage/api']); }
   if (!process.argv.includes('--external-apis')) await buildHostedUi(root);
   const fixturesArgument = process.argv.indexOf('--fixtures');
-  if (fixturesArgument !== -1) fixtures = JSON.parse(await readFile(process.argv[fixturesArgument + 1], 'utf8'));
+  if (fixturesArgument !== -1) fixtures = readAndroidFixtures(await readFile(process.argv[fixturesArgument + 1], 'utf8'));
   else { ownsContainer = true; fixtures = await prepareFixtures(root, directory, run, docker, container); }
   const tlsDirectory=join(directory,'tls-rotation');await mkdir(tlsDirectory,{mode:0o700});
   const tlsMaterial=await createTlsFixtures(tlsDirectory);

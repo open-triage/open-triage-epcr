@@ -1,5 +1,6 @@
+import { diagnosticPath } from './browser-fixture.mjs';
 import assert from 'node:assert/strict';
-import {readFile,mkdir} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import path from 'node:path';
 import {HospitalHistoryService} from '../../dist/hospital/hospital-history.service.js';
@@ -75,7 +76,7 @@ export async function hospitalHistoryJourney({db,sample,reviewer,run,expiring}){
   const page=await browser.newPage({viewport:{width:1280,height:900}});page.on('pageerror',error=>console.error('History browser error',error));await page.goto(`http://127.0.0.1:${server.address().port}`);await page.getByLabel('Dataset',{exact:true}).selectOption('synthetic');await page.getByLabel('Report reference',{exact:true}).fill(report);await page.getByRole('button',{name:'Apply filters',exact:true}).click();await page.getByRole('button',{name:'Inspect',exact:true}).first().click();await page.getByRole('heading',{name:'Operational evidence'}).waitFor();
   assert.equal(await page.getByRole('button',{name:/resend|retry delivery|submit|save/i}).count(),0);await page.getByText('Simulator evidence only; live COS storage has not been verified.',{exact:true}).waitFor();
   assert.ok(await page.getByRole('link',{name:'Open delivery recovery in Review',exact:false}).count());
-  await mkdir('/tmp/hospital-022-preview',{recursive:true});await page.screenshot({path:`/tmp/hospital-022-preview/history-desktop-${run}.png`,fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:`/tmp/hospital-022-preview/history-mobile-${run}.png`,fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.screenshot({path:diagnosticPath(`history-desktop-${run}.png`),fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:diagnosticPath(`history-mobile-${run}.png`),fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.getByRole('link',{name:'Open delivery recovery in Review',exact:true}).click();for(let i=0;i<100&&!linkStarted;i++)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(linkStarted,true);denied=true;await page.getByRole('button',{name:'Change scope fixture',exact:true}).click();releaseLink();await page.waitForTimeout(100);assert.equal(new URL(page.url()).pathname,'/','late reauthorization cannot navigate after scope remount');await page.getByRole('button',{name:'Apply filters',exact:true}).click();await page.getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Operational evidence'}).count(),0);
  }finally{releaseLink();await browser.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
 }

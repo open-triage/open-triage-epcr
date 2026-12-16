@@ -63,5 +63,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "pretypecheck": "node scripts/generate-ui-languages.mjs",
     "test:ui-languages": "node --test scripts/generate-ui-languages.test.mjs"
+  },
+  "dependencies": {
+    "parse5": "8.1.1"
   }
 }

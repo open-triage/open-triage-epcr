@@ -4,6 +4,20 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class NativeAuthenticationTest {
+    @Test public void completionRequiresAnExplicitOutcomeAndMatchingSession() throws Exception {
+        var body = new JSONObject().put("outcome", "succeeded");
+        assertThrows(Exception.class, () -> NativeAuthentication.finishOutcome(body));
+        body.put("session", new JSONObject().put("authenticationSource", "local"));
+        assertThrows(Exception.class, () -> NativeAuthentication.finishOutcome(body));
+        body.getJSONObject("session").put("authenticationSource", "oidc");
+        assertEquals(NativeAuthentication.Outcome.SUCCEEDED, NativeAuthentication.finishOutcome(body));
+        body.put("outcome", "waiting");
+        assertThrows(Exception.class, () -> NativeAuthentication.finishOutcome(body));
+        body.remove("session");
+        assertEquals(NativeAuthentication.Outcome.WAITING, NativeAuthentication.finishOutcome(body));
+        body.put("outcome", "unknown");
+        assertThrows(Exception.class, () -> NativeAuthentication.finishOutcome(body));
+    }
     @Test public void onlyTheJournaledAuthenticationMaySurviveTransitionRecovery() throws Exception {
         String generation = "authentication:11111111-1111-4111-8111-111111111111";
         var pending = new JSONObject().put("authenticationGeneration", generation);

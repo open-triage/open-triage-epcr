@@ -1,6 +1,7 @@
+import { diagnosticPath, setBrowserFixture } from './browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {mkdtemp,rm,readFile,mkdir} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import path from 'node:path';
 import {ReviewService} from '../../dist/review/review.service.js';
@@ -65,7 +66,7 @@ async function repairHeldWork({db,reportId,group,actorId}){
  const detail=await review.item('fixture',item.id,'synthetic');assert.ok(detail.transmission.missing.includes('configurationChanged'));
  const {build}=await import('esbuild'),{chromium}=await import('@playwright/test');
  const web=path.resolve(new URL('../../../web/',import.meta.url).pathname);
- const bundle=await build({bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:web,loader:'tsx',contents:`import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {ReviewMappingRepair} from './components/review-mapping-repair';function App(){const[item,setItem]=useState(${JSON.stringify(detail)});return <ReviewMappingRepair item={item} session={${JSON.stringify(actor)}} dataset="synthetic" language="en" online onSaved={setItem}/>;}createRoot(document.getElementById('root')).render(<App/>);`}});
+ const bundle=await build({bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:web,loader:'tsx',contents:`import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import {ReviewMappingRepair} from './components/review-mapping-repair';function App(){const[item,setItem]=useState(window.fixtureData.detail);return <ReviewMappingRepair item={item} session={window.fixtureData.actor} dataset="synthetic" language="en" online onSaved={setItem}/>;}createRoot(document.getElementById('root')).render(<App/>);`}});
  const css=await readFile(path.join(web,'app/styles.css'),'utf8');let browser;
  const server=createServer(async(req,res)=>{try{
   if(req.url==='/'){res.setHeader('content-type','text/html');return res.end(`<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${css}</style></head><body style="--green:#315ba8"><div class="admin-panel" id="root"></div><script src="/app.js"></script></body></html>`);}
@@ -74,11 +75,11 @@ async function repairHeldWork({db,reportId,group,actorId}){
   const value=req.method==='POST'?await review.repairCosMapping('fixture',item.id,JSON.parse(raw),req.headers['x-csrf-token']):await review.mappingRepairContext('fixture',item.id,'synthetic');res.setHeader('content-type','application/json');res.end(JSON.stringify(value));
  }catch(error){res.writeHead(error.getStatus?.()??500,{'content-type':'application/json'});res.end(JSON.stringify(error.getResponse?.()??{}));}});
  try{
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844}});await page.goto(`http://127.0.0.1:${server.address().port}`);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:390,height:844}});await setBrowserFixture(page,`http://127.0.0.1:${server.address().port}`,{detail,actor});await page.goto(`http://127.0.0.1:${server.address().port}`);
   await page.getByRole('button',{name:'Check active mappings',exact:true}).click();
   const apply=page.getByRole('button',{name:'Revalidate and resume eligible delivery',exact:true});await apply.waitFor();assert.equal(await apply.isDisabled(),true,'changed patient binding requires explicit acknowledgement');
   for(const checkbox of await page.getByRole('checkbox').all())await checkbox.check();
-  await mkdir('/tmp/hospital-023-preview',{recursive:true});await page.screenshot({path:`/tmp/hospital-023-preview/held-review-${reportId}.png`,fullPage:true});
+  await page.screenshot({path:diagnosticPath(`held-review-${reportId}.png`),fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   const response=page.waitForResponse(response=>response.request().method()==='POST');await apply.click();assert.equal((await response).status(),200);
   await processCosWork(db,100);

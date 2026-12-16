@@ -7,7 +7,7 @@ import {transitionInstallation} from './installation-transition';
 import {storeClinicianSession} from './clinician-session-storage';
 import {storeAgencyHandoffSession} from './agency-session';
 import {resolveMessage} from './localization';
-const intentKey='open-triage.agency-handoff.intent.v1';
+import {saveHandoffIntent,takeHandoffIntent} from './agency-handoff-intent';
 const generation=()=>window.localStorage.getItem(INSTALLATION_GENERATION_KEY);
 const changed=()=>new Error(resolveMessage(document.documentElement.lang,'platform.error.auth.agencyHandoffInvalid'));
 function assertGeneration(expected:string|null,inside=false){if(generation()!==expected||!inside&&window.localStorage.getItem(INSTALLATION_TRANSITION_KEY))throw changed();}
@@ -50,7 +50,8 @@ export async function startAgencyHandoff(organizationId:string,csrf:string,origi
  const verifier=random();
  const result=await request<{transactionId?:string;targetUrl:string|null;targetOrigin?:string}>('start',{organizationId,verifierHash:await hash(verifier)},csrf);
  if(!result.targetUrl)return false;
- window.sessionStorage.setItem(intentKey,JSON.stringify({transactionId:result.transactionId,verifier,csrf,targetOrigin:result.targetOrigin,expiresAt:Date.now()+90000}));
+ if(!result.transactionId||!result.targetOrigin||new URL(result.targetUrl).origin!==result.targetOrigin)throw changed();
+ await saveHandoffIntent({transactionId:result.transactionId,verifier,csrf,targetOrigin:result.targetOrigin});
  await transitionInstallation(async()=>{},'handoff');
  window.location.assign(result.targetUrl);return true;
 }
@@ -73,12 +74,11 @@ export function resumeAgencyHandoff():Promise<Resume>{
    window.location.assign(result.sourceUrl);return {redirecting:true} as const;
   }
   if(stage==='issue'){
-   const raw=window.sessionStorage.getItem(intentKey);if(!raw)throw fail();
-   const intent=JSON.parse(raw) as {transactionId:string;verifier:string;csrf:string;targetOrigin:string;expiresAt:number};
-   if(intent.transactionId!==transactionId||intent.expiresAt<=Date.now())throw fail();
+   const intent=await takeHandoffIntent(transactionId);
+   if(!intent)throw fail();
    const result=await request<{targetUrl:string}>('issue',{transactionId,verifier:intent.verifier,challengeHash:params.get('challengeHash')??''},intent.csrf);
    if(new URL(result.targetUrl).origin!==intent.targetOrigin)throw fail();
-   window.sessionStorage.removeItem(intentKey);window.location.assign(result.targetUrl);return {redirecting:true} as const;
+   window.location.assign(result.targetUrl);return {redirecting:true} as const;
   }
   if(stage==='consume'){
    const session=await transitionInstallation(()=>request<AuthenticatedSession>('consume',{transactionId,code:params.get('code')??''}),'handoff');

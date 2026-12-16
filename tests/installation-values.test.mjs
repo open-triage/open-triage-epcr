@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync, statSync, rmSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -89,9 +89,12 @@ test("CLI snapshots a local installation file without printing values or replaci
     const options = { encoding: "utf8", env: { ...process.env, GITHUB_OUTPUT: actionsOutput } };
     assert.equal(execFileSync(process.execPath, args, options), "");
     assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), values);
-    assert.equal(statSync(output).mode & 0o777, 0o600);
     assert.match(readFileSync(actionsOutput, "utf8"), /^api-url=https:\/\/api\.demo\.agency\.test$/m);
     assert.throws(() => execFileSync(process.execPath, args, { ...options, stdio: "pipe" }), /EEXIST/);
-    assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), values);
+    const file = openSync(output, "r");
+    try {
+      assert.equal(fstatSync(file).mode & 0o777, 0o600);
+      assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), values);
+    } finally { closeSync(file); }
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

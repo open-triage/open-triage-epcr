@@ -72,3 +72,26 @@ for(const source of ['local','oidc'] as const)for(const transition of ['offline-
  const retained=await page.evaluate(()=>new Promise<Array<{deadline:string;pending:boolean;fields:string[];text:string}>>(resolve=>{const request=indexedDB.open('open-triage-protected-clinical-v1');request.onsuccess=()=>{const db=request.result,query=db.transaction('encrypted-reports').objectStore('encrypted-reports').getAll();query.onsuccess=()=>{resolve(query.result.map(row=>({deadline:row.recoveryDeadline,pending:row.ciphertextRevision>row.synchronizedRevision,fields:Object.keys(row),text:new TextDecoder().decode(row.ciphertext)})));db.close();};};}));
  expect(retained).toHaveLength(1);expect(retained[0]!.deadline).toBe(deadline);expect(retained[0]!.pending).toBe(true);expect(retained[0]!.text).not.toContain('PRIVATE DEADLINE WORK');expect(retained[0]!.fields).not.toContain('reportId');
 });
+
+test('agency handoff proofs survive navigation encrypted and can be consumed only once', async ({page}) => {
+  const bundle = await build({bundle:true,write:false,platform:'browser',format:'iife',globalName:'intent',
+    entryPoints:[path.resolve(__dirname,'../app/agency-handoff-intent.ts')]});
+  await page.route('**/__handoff', route=>route.fulfill({contentType:'text/html',body:'<script src="/__proof.js"></script>'}));
+  await page.route('**/__proof.js', route=>route.fulfill({contentType:'text/javascript',body:bundle.outputFiles[0]!.text}));
+  await page.goto('/__handoff');
+  const input={transactionId:'transaction',csrf:'test-csrf-proof',verifier:'test-verifier',targetOrigin:'https://agency.test'};
+  type Harness = Window & {intent:typeof import('../app/agency-handoff-intent')};
+  const key='open-triage.agency-handoff.intent.v2';
+  const raw=await page.evaluate(async ({input,key})=>{
+    await (window as unknown as Harness).intent.saveHandoffIntent(input);
+    return sessionStorage.getItem(key)!;
+  },{input,key});
+  expect(raw).not.toContain(input.csrf);
+  expect(raw).not.toContain(input.verifier);
+  await page.reload();
+  const take=(id:string)=>page.evaluate(id=>(window as unknown as Harness).intent.takeHandoffIntent(id),id);
+  expect(await take('another')).toBeNull();
+  expect(await take(input.transactionId)).toMatchObject(input);
+  await page.evaluate(({key,raw})=>sessionStorage.setItem(key,raw),{key,raw});
+  expect(await take(input.transactionId)).toBeNull();
+});

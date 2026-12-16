@@ -1,3 +1,4 @@
+import { diagnosticPath } from './browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdtemp,rm} from 'node:fs/promises';
@@ -31,12 +32,12 @@ export async function epsImportBrowser({imports,configuration,query,token,adminT
     if(crosswalk){await page.getByText(lang==='en'?'Imports the current medication identity only': 'Importerar endast det aktuella läkemedlets identitet',{exact:false}).waitFor();assert.match(await page.locator('.eps-import-preview input[readonly]').inputValue(),/RxNorm/);}
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(await page.locator('.eps-import-preview textarea').first().evaluate(el=>{const r=el.getBoundingClientRect(),p=el.parentElement.getBoundingClientRect();return r.width>=p.width-2&&r.top>=p.top+18;}),true,'preview fields stack their labels and use the available width');
-    await page.screenshot({path:`/tmp/${crosswalk?'eps-crosswalk':medication?'eps006':'eps005'}-import-${lang}-${width}.png`});
+    await page.screenshot({path:diagnosticPath(`${crosswalk?'eps-crosswalk':medication?'eps006':'eps005'}-import-${lang}-${width}.png`)});
     await page.getByRole('button',{name:crosswalk?(labels['epsImport.import']):medication?(lang==='en'?'Add alongside existing history':'Lägg till bredvid befintlig anamnes'):(lang==='en'?'Keep existing documentation':'Behåll befintlig dokumentation')}).click();
     await page.getByRole('status').getByText(lang==='en'?'Decision saved. The report will refresh.':'Beslutet är sparat. Journalen uppdateras.',{exact:true}).waitFor();
     await page.reload();await preview.first().click();await page.getByText(lang==='en'?'This source item has already been handled.':'Källuppgiften har redan hanterats.',{exact:true}).waitFor();
     assert.deepEqual(errors,[]);
-   }catch(error){await page.screenshot({path:'/tmp/eps005-failure.png'});await import('node:fs/promises').then(async fs=>fs.writeFile('/tmp/eps005-failure.html',await page.content()));throw error;}finally{await context.close();await query('rollback to savepoint eps_import_browser');await query('release savepoint eps_import_browser');}
+   }catch(error){await page.screenshot({path:diagnosticPath('eps005-failure.png')});await import('node:fs/promises').then(async fs=>fs.writeFile(diagnosticPath('eps005-failure.html'),await page.content()));throw error;}finally{await context.close();await query('rollback to savepoint eps_import_browser');await query('release savepoint eps_import_browser');}
   }
   if(crosswalk){
    const context=await browser.newContext({viewport:{width:390,height:844}});await context.addCookies([{name:'eps-import-session',value:'authorized',url:origin}]);const page=await context.newPage();
@@ -46,7 +47,7 @@ export async function epsImportBrowser({imports,configuration,query,token,adminT
     assert.equal(await page.locator('.hospital-mapping-editor:visible').getByLabel('Destination code',{exact:true}).first().inputValue(),'1364430');
     await page.locator('.hospital-mapping-editor:visible').getByLabel('Supporting reference (HTTPS)',{exact:true}).fill('https://rxnav.nlm.nih.gov/REST/rxcui/1364430/properties.json#fixture');
     await page.getByRole('button',{name:'Save EPS draft',exact:true}).click();await page.getByText('Compatible',{exact:false}).first().waitFor();
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'/tmp/eps-crosswalk-admin-mobile.png',fullPage:true});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:diagnosticPath('eps-crosswalk-admin-mobile.png'),fullPage:true});
    } finally {await context.close();}
    return;
   }
@@ -60,8 +61,8 @@ export async function epsImportBrowser({imports,configuration,query,token,adminT
     await page.locator('.hospital-mapping-editor:visible').getByLabel('Representation').selectOption('text');await page.locator('.hospital-mapping-editor:visible').getByLabel('Source code',{exact:true}).fill('C09AA02');await page.getByRole('button',{name:'Save EPS draft',exact:true}).click();await page.getByRole('status').filter({hasText:'1 compatible · 0 need attention'}).waitFor();
     const state=await configuration.get(adminToken);const exported=await configuration.export(adminToken,String(state.draft.revision));
     await configuration.save(adminToken,{expectedRevision:state.draft.revision,endpoint:state.defaultEndpoint,authentication:'team-token',mapping:JSON.parse(JSON.stringify(exported))});assert.equal((await configuration.export(adminToken,String(state.draft.revision+1))).sha256,exported.sha256);
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:'/tmp/eps006-admin-mobile.png'});
-   }catch(error){await page.screenshot({path:'/tmp/eps006-admin-failure.png'});await import('node:fs/promises').then(async fs=>fs.writeFile('/tmp/eps006-admin-failure.html',await page.content()));throw error;}finally{await context.close();await query('rollback to savepoint medication_admin_browser');await query('release savepoint medication_admin_browser');}
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:diagnosticPath('eps006-admin-mobile.png')});
+   }catch(error){await page.screenshot({path:diagnosticPath('eps006-admin-failure.png')});await import('node:fs/promises').then(async fs=>fs.writeFile(diagnosticPath('eps006-admin-failure.html'),await page.content()));throw error;}finally{await context.close();await query('rollback to savepoint medication_admin_browser');await query('release savepoint medication_admin_browser');}
    return;
   }
   const oldRoot=process.env.OPENTRIAGE_DEFINITIONS_ROOT,folder=await mkdtemp('/tmp/eps-import-browser-');process.env.OPENTRIAGE_DEFINITIONS_ROOT=folder;
@@ -76,7 +77,7 @@ export async function epsImportBrowser({imports,configuration,query,token,adminT
    await page.locator('.hospital-integration-status').getByText('Active revision: 2',{exact:true}).waitFor();
    const state=await configuration.get(adminToken);const exported=await configuration.export(adminToken,String(state.draft.revision));assert.equal(exported.definition.clinicalMappings.length,3);assert.equal(exported.definition.clinicalMappings[2].code,'explicit-unknown');
    await configuration.save(adminToken,{expectedRevision:state.draft.revision,endpoint:state.defaultEndpoint,authentication:'team-token',mapping:JSON.parse(JSON.stringify(exported))});assert.equal((await configuration.export(adminToken,String(state.draft.revision+1))).sha256,exported.sha256);
-   await page.screenshot({path:'/tmp/eps005-admin.png'});
-  }catch(error){await page.screenshot({path:'/tmp/eps005-failure.png'});await import('node:fs/promises').then(async fs=>fs.writeFile('/tmp/eps005-failure.html',await page.content()));throw error;}finally{await context.close();await query('rollback to savepoint eps_mapping_browser');await query('release savepoint eps_mapping_browser');process.env.OPENTRIAGE_DEFINITIONS_ROOT=oldRoot;await rm(folder,{recursive:true,force:true});}
+   await page.screenshot({path:diagnosticPath('eps005-admin.png')});
+  }catch(error){await page.screenshot({path:diagnosticPath('eps005-failure.png')});await import('node:fs/promises').then(async fs=>fs.writeFile(diagnosticPath('eps005-failure.html'),await page.content()));throw error;}finally{await context.close();await query('rollback to savepoint eps_mapping_browser');await query('release savepoint eps_mapping_browser');process.env.OPENTRIAGE_DEFINITIONS_ROOT=oldRoot;await rm(folder,{recursive:true,force:true});}
  }finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
 }

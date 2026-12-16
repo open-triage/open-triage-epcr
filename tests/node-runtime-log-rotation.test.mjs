@@ -27,14 +27,16 @@ test("CNI rotation preserves an open writer, archives on disk, and retains only 
     assert.equal(await readFile(active, "utf8"), "small log\n");
     for (let round = 1; round <= 6; round++) {
       await writeFile(active, Buffer.alloc(9 * 1024 * 1024, String(round)));
-      const writer = await open(active, "a");
+      const writer = await open(active, "a+");
       try {
         const inode = (await writer.stat()).ino;
         rotate();
         assert.equal((await stat(active)).ino, inode);
-        assert.equal((await stat(active)).size, 0);
+        assert.equal((await writer.stat()).size, 0);
         await writer.write("writer survived\n");
-        assert.equal(await readFile(active, "utf8"), "writer survived\n");
+        const data = Buffer.alloc(16);
+        await writer.read(data, 0, data.length, 0);
+        assert.equal(data.toString(), "writer survived\n");
       } finally { await writer.close(); }
     }
     assert.deepEqual((await readdir(archive)).sort(), [1, 2, 3, 4].map((n) => `cilium-cni.log.${n}.gz`));

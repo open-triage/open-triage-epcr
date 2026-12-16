@@ -277,3 +277,24 @@ test("agency publications are isolated from other agencies and unscoped legacy e
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('canonical storage rejects unknown folders, tampered packages and cross-agency links', async () => {
+  const {symlink} = await import('node:fs/promises');
+  const isolated = await temporaryDefinitions();
+  try {
+    const p = artifact('hospital-mapping');
+    await assert.rejects(writePackage({...p,kind:'../other'}, 'agency-a'), /Invalid definition kind/);
+    await assert.rejects(discoverPackages('../other', 'agency-a'), /Invalid definition kind/);
+    await assert.rejects(writePackage({...p,sha256:'../../tmp'}, 'agency-a'), /content digest/);
+    await writePackage(p, 'agency-b');
+    const local = path.join(isolated.root, 'hospital-mapping', 'local');
+    await symlink(path.join(local, 'agency-b'), path.join(local, 'agency-a'), 'dir');
+    await assert.rejects(writePackage(p, 'agency-a'), /Invalid definition directory/);
+    await assert.rejects(discoverPackages('hospital-mapping', 'agency-a'), /Invalid definition directory/);
+    await mkdir(path.join(local,'agency-c'));
+    await symlink(path.join(local,'agency-b','portable-v7.json'),path.join(local,'agency-c','portable-v7.json'));
+    await assert.rejects(writePackage(p, 'agency-c'));
+    assert.deepEqual(await discoverPackages('hospital-mapping','agency-c'), []);
+    assert.deepEqual(await readdir(path.join(local,'agency-c')), ['portable-v7.json']);
+  } finally { await isolated.dispose(); }
+});

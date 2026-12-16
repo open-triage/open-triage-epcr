@@ -85,7 +85,7 @@ public class OidcJourneyTest extends PairingJourneyTest {
         // boundary regression reloads the real UI to install that same state.
         String previousTimeOrigin=evaluate("performance.timeOrigin");
         evaluate("window.__beforeAuthPreviewReload=true");
-        activity.onActivity(screen->screen.getBridge().getWebView().reload());
+        AndroidWebView.onView(activity, view -> view.reload());
         waitFor("window.__beforeAuthPreviewReload===undefined && performance.timeOrigin!=="+previousTimeOrigin);
         waitFor("document.querySelector('.session-identity') || "+ORGANIZATION_LOGIN);
         if (restoreBrowser) {

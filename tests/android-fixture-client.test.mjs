@@ -57,3 +57,16 @@ test('Android fixture requests retain validated TLS and fresh connections across
     await assert.rejects(fixtureApi(fixture, undefined, 'sessions', 'POST', {}), /self-signed certificate/);
   } finally { await worker?.terminate(); await rm(directory, { recursive: true, force: true }); }
 });
+
+test('saved Android fixtures cannot redirect synthetic logins or supply unrelated credentials', async () => {
+  const { readAndroidFixtures } = await import('../scripts/android/fixtures.mjs');
+  const fixtures = [1,2].map(index => ({index,origin:'https://10.0.2.2:'+(9442+index),
+    administrator:{username:'android.admin'},administratorPassword:'AndroidFixtureAdmin123!',
+    clinician:{username:'android.clinician'},clinicianPassword:'AndroidFixtureClinician123!'}));
+  assert.deepEqual(readAndroidFixtures(JSON.stringify(fixtures)).map(f => f.port), [9443,9444]);
+  for (const change of [{port:443},{index:2},{origin:'https://other.invalid'},{administrator:{username:'other'}},{clinicianPassword:'different'}]) {
+    assert.throws(() => readAndroidFixtures(JSON.stringify([{...fixtures[0],...change},fixtures[1]])), /Invalid synthetic/);
+  }
+  assert.throws(() => fixtureApi({origin:'http://localhost',port:9443},undefined,'sessions'), /Invalid Android/);
+  assert.throws(() => fixtureApi({origin:'https://localhost',port:9443},undefined,'sessions','GET',undefined,{Host:'other'}), /Invalid Android/);
+});

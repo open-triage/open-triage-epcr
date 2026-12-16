@@ -1,3 +1,4 @@
+import { diagnosticPath, setBrowserFixture } from './browser-fixture.mjs';
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -24,7 +25,7 @@ const app=await NestFactory.create(AppModule,{logger:false});app.setGlobalPrefix
 let proxy,browser,db;
 try{
  await app.listen(0,'127.0.0.1');
- const bundle=await build({bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:fileURLToPath(new URL('../../../web',import.meta.url)),loader:'tsx',contents:`import React,{useEffect,useState} from 'react';import {createRoot} from 'react-dom/client';import {OidcDraftPanel} from './components/oidc-draft';function App(){const[s,setSession]=useState(null);useEffect(()=>{fetch('/api/sessions/current').then(r=>r.json()).then(setSession)},[]);return s?<OidcDraftPanel language="en" csrfToken={${JSON.stringify(process.env.ROTATION_OWNER_CSRF)}} canWrite={true}/>:null}createRoot(document.getElementById('root')).render(<App/>);`}});
+ const bundle=await build({bundle:true,write:false,format:'iife',platform:'browser',jsx:'automatic',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:fileURLToPath(new URL('../../../web',import.meta.url)),loader:'tsx',contents:`import React,{useEffect,useState} from 'react';import {createRoot} from 'react-dom/client';import {OidcDraftPanel} from './components/oidc-draft';function App(){const[s,setSession]=useState(null);useEffect(()=>{fetch('/api/sessions/current').then(r=>r.json()).then(setSession)},[]);return s?<OidcDraftPanel language="en" csrfToken={window.fixtureData.csrfToken} canWrite={true}/>:null}createRoot(document.getElementById('root')).render(<App/>);`}});
  const route=localRouting({OPEN_TRIAGE_API_UPSTREAM:await app.getUrl(),OPEN_TRIAGE_PUBLIC_SITE_HOST:''}),css=await readFile(new URL('../../../web/app/styles.css',import.meta.url),'utf8');
  proxy=createServer((req,res)=>{if(route(req,res))return;res.setHeader('content-type','text/html');res.end(`<html lang="en"><head><style>${css}</style></head><body><div id="root" class="agency-settings"></div><script>${bundle.outputFiles[0].text}</script></body></html>`);});proxy.listen(0,'127.0.0.1');await once(proxy,'listening');
  const origin=`http://rotation.localhost:${proxy.address().port}`;process.env.WEB_ORIGIN=`http://localhost:${proxy.address().port}`;process.env.NODE_ENV='development';
@@ -38,6 +39,7 @@ try{
  const save=async changes=>inAgency(async()=>drafts.save(ownerToken,command(await view(),changes)));
  const version=async revision=>(await db.query('select provider_id,encrypted_credential from app_identity.oidc_provider_version where group_id=$1 and revision=$2',[(await view()).groupId,revision]))[0];
  browser=await chromium.launch();const context=await browser.newContext({ignoreHTTPSErrors:true}),page=await context.newPage();page.setDefaultTimeout(15000);
+ await setBrowserFixture(page,origin,{csrfToken:process.env.ROTATION_OWNER_CSRF});
  await context.addCookies([{name:'open_triage_session',value:ownerToken,domain:'rotation.localhost',path:'/',httpOnly:true,secure:true,sameSite:'Strict'}]);await page.goto(origin);
  const authenticate=()=>expect(page.locator('input[autocomplete="current-password"]')).toHaveCount(0);
  // The stage-based UI hides repeat diagnostics for an already-active revision.
@@ -95,7 +97,7 @@ try{
  // Bound history independently of the latest-page predecessor and expose field
  // names, actor and effective status, never encrypted or clear credential values.
  for(let i=0;i<22;i++)await save({name:`Historical configuration ${i}`});const history=await view();assert.equal(history.history.length,20);assert.equal(history.history[0].status,'draft');assert.equal(history.history[0].actorId,(await inAgency(()=>sessions.get(ownerToken))).user.id);assert.deepEqual(history.history[19].changedFields,['name']);assert.equal(history.history[19].credentialReplaced,false);
- await page.reload();await expect(page.getByRole('heading',{name:'Version history',exact:true})).toHaveCount(0);await expect(page.getByRole('heading',{name:'Activation history',exact:true})).toHaveCount(0);for(const width of [390,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:`/tmp/auth012-runtime-configuration-${width}.png`,fullPage:true});}
+ await page.reload();await expect(page.getByRole('heading',{name:'Version history',exact:true})).toHaveCount(0);await expect(page.getByRole('heading',{name:'Activation history',exact:true})).toHaveCount(0);for(const width of [390,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:diagnosticPath(`auth012-runtime-configuration-${width}.png`),fullPage:true});}
  // New integration remains separate: consent is tied to the exact immutable
  // draft and active revision, and an ordinary administrator cannot approve a
  // new agency proof contract by acknowledging identity consequences.

@@ -7,6 +7,29 @@ import pg from 'pg';
 import { DataSource } from 'typeorm';
 
 /** Disposable synthetic identities only; no installation-owned accounts or databases are touched. */
+const administratorPassword = 'AndroidFixtureAdmin123!', clinicianPassword = 'AndroidFixtureClinician123!';
+const administratorName = 'android.admin', clinicianName = 'android.clinician';
+function endpoint(index) {
+  const port = 9442 + index;
+  return {index, port, origin: `https://10.0.2.2:${port}`};
+}
+
+// Saved fixture files locate the disposable databases and TLS material. They
+// cannot select other destinations or credentials for the synthetic journeys.
+export function readAndroidFixtures(encoded) {
+  const fixtures = JSON.parse(encoded);
+  if (!Array.isArray(fixtures) || fixtures.length !== 2) throw new Error('Expected two Android fixtures');
+  return [1, 2].map(index => {
+    const saved = fixtures[index-1], expected = endpoint(index);
+    if (saved?.index !== index || saved.origin !== expected.origin || (saved.port !== undefined && saved.port !== expected.port) ||
+        saved.administrator?.username !== administratorName || saved.administratorPassword !== administratorPassword ||
+        saved.clinician?.username !== clinicianName || saved.clinicianPassword !== clinicianPassword)
+      throw new Error('Invalid synthetic Android fixture');
+    return {...saved, ...expected, administratorPassword, clinicianPassword,
+      administrator: {...saved.administrator, username: administratorName}, clinician: {...saved.clinician, username: clinicianName}};
+  });
+}
+
 export async function prepareFixtures(root, directory, run, docker, container) {
   run(docker, ['run', '--detach', '--name', container, '--publish', '127.0.0.1::5432', '--env', 'POSTGRES_PASSWORD=postgres', 'postgres:15']);
   const port = execFileSync(docker, ['port', container, '5432/tcp'], { encoding: 'utf8' }).trim().split(':').at(-1);
@@ -26,7 +49,6 @@ export async function prepareFixtures(root, directory, run, docker, container) {
   await writeFile(join(directory, 'server.ext'), `subjectAltName=IP:10.0.2.2,IP:127.0.0.1,DNS:localhost,${hostIps.join(',')}\nbasicConstraints=critical,CA:FALSE\nextendedKeyUsage=serverAuth\n`);
   run('openssl', ['x509', '-req', '-in', join(directory, 'server.csr'), '-CA', caPath, '-CAkey', join(directory, 'ca.key'), '-CAcreateserial', '-out', certPath, '-days', '2', '-extfile', join(directory, 'server.ext')]);
   const { AccountService } = await import('../../apps/api/dist/identity/account.service.js');
-  const administratorPassword = 'AndroidFixtureAdmin123!', clinicianPassword = 'AndroidFixtureClinician123!';
   const admin = new pg.Client({ connectionString: adminUrl }); await admin.connect();
   const fixtures = [];
   try {
@@ -41,14 +63,14 @@ export async function prepareFixtures(root, directory, run, docker, container) {
         await db.query('insert into app_identity.organization(id,name,deployment_timezone,hostname) values($1,$2,$3,$4)', [organizationId, `Android synthetic ${index}`, 'UTC', '10.0.2.2']);
         const accounts = new AccountService(db);
         await accounts.bootstrapOwner({ username: 'fixture.owner', displayName: 'Synthetic owner', temporaryPassword: 'AndroidFixtureOwner123!', operator: { operatorId: 'android-test', osAccount: 'synthetic', host: 'disposable' } });
-        const administrator = await accounts.provision({ organizationId, username: 'android.admin', displayName: 'Synthetic Android admin', role: 'administrator', temporaryPassword: administratorPassword });
-        const clinician = await accounts.provision({ organizationId, username: 'android.clinician', displayName: 'Synthetic Android clinician', role: 'clinician', temporaryPassword: clinicianPassword });
+        const administrator = await accounts.provision({ organizationId, username: administratorName, displayName: 'Synthetic Android admin', role: 'administrator', temporaryPassword: administratorPassword });
+        const clinician = await accounts.provision({ organizationId, username: clinicianName, displayName: 'Synthetic Android clinician', role: 'clinician', temporaryPassword: clinicianPassword });
         // These test-only users represent ordinary existing accounts, not a temporary-password acceptance flow.
         await db.query('update app_identity.local_credential set must_change_password=false,temporary_password_expires_at=null,password_changed_at=clock_timestamp() where user_id=any($1::uuid[])', [[administrator.userId, clinician.userId]]);
         await db.query('update app_identity.app_user set synthetic=true where id=any($1::uuid[])', [[administrator.userId, clinician.userId]]);
         await db.query('insert into app_identity.operational_unit(id,organization_id,call_sign,name,active,synthetic) values($1,$2,$3,$4,true,true)', [unitId, organizationId, `ANDROID-${index}`, `Synthetic Android unit ${index}`]);
         await db.query('insert into app_identity.unit_clinician(organization_id,unit_id,user_id) values($1,$2,$3)', [organizationId, unitId, clinician.userId]);
-        fixtures.push({ index, databaseUrl, organizationId, unitId, administrator, clinician, administratorPassword, clinicianPassword, origin: `https://10.0.2.2:${9442 + index}`, port: 9442 + index, keyPath, certPath, caPath });
+        fixtures.push({ ...endpoint(index), databaseUrl, organizationId, unitId, administrator, clinician, administratorPassword, clinicianPassword, keyPath, certPath, caPath });
       } finally { await db.destroy(); }
     }
   } finally { await admin.end(); }

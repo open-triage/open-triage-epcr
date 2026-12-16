@@ -141,3 +141,24 @@ test("unavailable required assets still reject installation even when icons are 
     assert.deepEqual(removed,["open-triage-shell-v5-missing-required"]);
   }
 });
+
+test("only the worker's own origin can request idle shell cleanup", async () => {
+  const { build } = await import("esbuild");
+  const { runInNewContext } = await import("node:vm");
+  const compiled = await build({entryPoints:[new URL("../service-worker/service-worker.ts",import.meta.url).pathname],
+    bundle:true, write:false, format:"iife", define:{__OPEN_TRIAGE_BUILD_SHA__:JSON.stringify("origin-check")}});
+  const origin = "https://fixture.test";
+  let handle!: (event: unknown) => void;
+  const pending: Promise<void>[] = [];
+  runInNewContext(compiled.outputFiles[0]!.text, {
+    URL, self:{registration:{scope:origin+"/"},location:{origin},clients:{matchAll:async()=>[]},
+      addEventListener(type:string, handler:typeof handle){if(type==="message")handle=handler;}},
+    caches:{keys:async()=>[]},
+  });
+  const request = (sender:string) => handle({origin:sender,data:{type:"UI_UPDATE_IDLE"},waitUntil(task:Promise<void>){pending.push(task);}});
+  for (const sender of ["", "null", "http://fixture.test", origin+".example", origin+":9000"]) request(sender);
+  assert.equal(pending.length, 0);
+  request(origin);
+  assert.equal(pending.length, 1);
+  await Promise.all(pending);
+});

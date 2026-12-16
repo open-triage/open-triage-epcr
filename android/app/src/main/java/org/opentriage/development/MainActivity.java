@@ -7,6 +7,13 @@ import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    @Override protected void load() {
+        // Restrict the shared WebView before Capacitor loads its first document.
+        WebView view = findViewById(com.getcapacitor.android.R.id.webview);
+        WebViewPolicy.enforce(view);
+        super.load();
+    }
+
     @Override public void onCreate(Bundle state) {
         NativePdfSessions.cleanOrphans(this);
         // Clinical text must not become an OS-persisted recents thumbnail or screen capture.
@@ -75,9 +82,11 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void applyTextScale() {
-        if (bridge != null && bridge.getWebView() != null) {
-            bridge.getWebView().getSettings().setTextZoom(Math.round(getResources().getConfiguration().fontScale * 100));
-        }
+        if (bridge == null) return;
+        var view = bridge.getWebView();
+        if (view == null) return;
+        WebViewPolicy.enforce(view);
+        view.getSettings().setTextZoom(Math.round(getResources().getConfiguration().fontScale * 100));
     }
 
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {

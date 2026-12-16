@@ -1,5 +1,5 @@
 import { Body,Controller,Get,Header,Headers,Post,Req,Res } from "@nestjs/common";
-import { sessionToken,SESSION_COOKIE,clearSessionCookie,cookieOptions,type SessionCookieResponse } from "../sessions/clinician-session.controller.js";
+import { sessionToken,setSessionCookie,clearSessionCookie,type SessionCookieResponse } from "../sessions/clinician-session.controller.js";
 import { agencyRequest,browserOrigin } from "../sessions/agency-context.js";
 import { OidcTestService } from "./oidc-test.service.js";
 import { OidcPersonalService } from "./oidc-personal.service.js";
@@ -25,7 +25,7 @@ export class OidcTestController {
     const result=await this.personal.callback(new URL(request.originalUrl,agencyRequest.getStore()!.origin),personalValue);
     response.clearCookie(PERSONAL_COOKIE,personalCookieOptions);
     if(result.clearSession)clearSessionCookie(response);
-    if(result.created)response.cookie(SESSION_COOKIE,result.created.sessionToken,cookieOptions(result.created.session.expiresAt));
+    if(result.created)setSessionCookie(response,result.created);
     response.redirect(303,result.destination);return;
    }catch(error){response.clearCookie(PERSONAL_COOKIE,personalCookieOptions);throw error;}
   }

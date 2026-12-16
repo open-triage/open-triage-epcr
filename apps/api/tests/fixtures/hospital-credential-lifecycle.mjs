@@ -1,6 +1,6 @@
+import { diagnosticPath } from './browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
 /** Real database/service/browser journey shared by the two independently scoped integrations. */
 export async function credentialLifecycle({kind,service,token,page,query,otherToken,medicToken,assets}){
  const get=()=>service.get(token);
@@ -57,7 +57,7 @@ export async function credentialLifecycle({kind,service,token,page,query,otherTo
  await page.getByRole('button',{name:'Resume previous activation',exact:true}).click();
  await page.waitForFunction(revision=>document.body.textContent.includes(`Active revision: ${revision}`),imported.revision+1);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await mkdir('/tmp/hospital-023-preview',{recursive:true});await page.screenshot({path:`/tmp/hospital-023-preview/${kind}-mobile.png`,fullPage:true});
+ await page.screenshot({path:diagnosticPath(`${kind}-mobile.png`),fullPage:true});
  view=await get();assert.doesNotMatch(JSON.stringify(view),/fictional-(?:replacement|current|paused|browser)|encrypted_credential|ciphertext/);
  assert.doesNotMatch(assets,/fictional-(?:replacement|current|paused|browser)/,'no saved secret can be embedded in browser bundle');
  const mapping=await service.export(token,String(view.draft.revision));assert.doesNotMatch(JSON.stringify(mapping),/credential|secret|ciphertext|keyScope/i);

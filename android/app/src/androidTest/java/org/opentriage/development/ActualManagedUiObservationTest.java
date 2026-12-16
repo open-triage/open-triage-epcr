@@ -52,7 +52,7 @@ public class ActualManagedUiObservationTest {
     private String evaluate(String script) throws Exception {
         AtomicReference<String> value = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
-        activity.onActivity(screen -> screen.getBridge().getWebView().evaluateJavascript(script, result -> {
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(script, result -> {
             value.set(result); done.countDown();
         }));
         assertTrue("UI observation timed out", done.await(15, TimeUnit.SECONDS));

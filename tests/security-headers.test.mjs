@@ -74,8 +74,16 @@ test("same-origin agency hosting restricts API connections to the current hostna
 test("the portable web image substitutes the landing host at runtime", async () => {
   const template = await readFile(new URL("../deploy/docker/nginx.conf", import.meta.url), "utf8");
   const dockerfile = await readFile(new URL("../deploy/docker/web.Dockerfile", import.meta.url), "utf8");
-  assert.match(template, /server_name \$\{OPEN_TRIAGE_PUBLIC_SITE_HOST\};/);
-  assert.doesNotMatch(template, /opentriage\.org/);
+  const serverNames = [...template.matchAll(/^[ \t]*server_name[ \t]+([^;\n]+);/gm)].map(match => match[1]);
+  assert.deepEqual(serverNames, ["_", "${OPEN_TRIAGE_PUBLIC_SITE_HOST}"]);
   assert.match(dockerfile, /ENV OPEN_TRIAGE_PUBLIC_SITE_HOST=public-site.invalid/);
   assert.match(dockerfile, /COPY --from=build \/tmp\/nginx.conf \/etc\/nginx\/templates\/default.conf.template/);
+});
+
+test("CSP hashes only real inline script text with browser HTML parsing", async () => {
+  const { createHash } = await import("node:crypto");
+  const directory = await mkdtemp(join(tmpdir(), "open-triage-script-"));
+  await writeFile(join(directory, "index.html"),
+    "<!--<script>comment()</script>--><script src='external.js'>ignored()</script><SCRIPT data-x='>'>valid()</SCRIPT >");
+  assert.deepEqual(await inlineScriptHashes(directory), ["'sha256-" + createHash("sha256").update("valid()").digest("base64") + "'"]);
 });

@@ -6,6 +6,24 @@ import org.json.JSONObject;
 
 /** Only the approved API bootstrap URL leaves the app; redemption remains in the vault. */
 final class NativeAuthentication {
+    enum Outcome { WAITING, SUCCEEDED, FAILED, PENDING, DENIED }
+
+    static Outcome finishOutcome(JSONObject body) throws Exception {
+        Outcome outcome = switch (body.getString("outcome")) {
+            case "waiting" -> Outcome.WAITING;
+            case "succeeded" -> Outcome.SUCCEEDED;
+            case "failed" -> Outcome.FAILED;
+            case "pending" -> Outcome.PENDING;
+            case "denied" -> Outcome.DENIED;
+            default -> throw new IllegalArgumentException("Invalid sign-in result");
+        };
+        if (outcome == Outcome.SUCCEEDED) {
+            if (!"oidc".equals(body.getJSONObject("session").getString("authenticationSource")))
+                throw new IllegalArgumentException("Personal session required");
+        } else if (body.has("session")) throw new IllegalArgumentException("Unexpected session");
+        return outcome;
+    }
+
     static boolean validTransitionGeneration(String generation) {
         return generation != null && generation.matches("authentication:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     }

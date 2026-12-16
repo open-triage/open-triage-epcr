@@ -48,7 +48,9 @@
     "@capacitor/cli": "8.7.1",
     "concurrently": "^9.2.5",
     "js-yaml": "4.3.2",
+    "parse5": "8.1.1",
     "typescript": "^5.9.2",
+    "uuid": "14.0.3",
     "xmlbuilder": "15.1.1"
   },
   "overrides": {

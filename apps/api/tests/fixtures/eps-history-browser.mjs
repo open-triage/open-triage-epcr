@@ -1,3 +1,4 @@
+import { diagnosticPath, setBrowserFixture } from './browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,writeFile} from 'node:fs/promises';
@@ -15,7 +16,7 @@ export async function epsHistoryBrowser({database,query,sessions,configuration,a
  import React,{useReducer} from 'react';import {createRoot} from 'react-dom/client';
  import {useReportWorkspace} from './app/report-workspace';import {INITIAL_SHELL_STATE,transitionShell} from './app/standard-encounter';import {cacheOpenedReport} from './app/offline-reports';
  import {PatientSummaryButton} from './components/patient-summary';import {HospitalIntegrationsPanel} from './components/hospital-integrations';
- const report=${JSON.stringify(opened)},session=${JSON.stringify(actor)},noop=()=>{};
+ const {report,session}=window.fixtureData,noop=()=>{};
  cacheOpenedReport(localStorage,session,{assignmentId:'fixture',report,replacementAssignment:null},'EPS-HISTORY-WORKSPACE');
  function App(){const [shell,dispatch]=useReducer(transitionShell,INITIAL_SHELL_STATE);const workspace=useReportWorkspace({session,report,shell,dispatch,validationErrorCount:0,presentationMode:'mobile',online:true,onSessionEnded:noop,onReportCompleted:noop,onNotesChange:noop});
  const document=shell.encounter.document,values=document.groups.flatMap(g=>g.instances.flatMap(i=>i.elements));
@@ -43,7 +44,7 @@ export async function epsHistoryBrowser({database,query,sessions,configuration,a
  }catch(error){failures.push({route:req.url,error:error.message,response:error.getResponse?.()});res.writeHead(error.getStatus?.()??500,{'Content-Type':'application/json'});res.end(JSON.stringify(error.getResponse?.()??{}));}});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const origin=`http://127.0.0.1:${server.address().port}`;browser=await chromium.launch({headless:true});
  for(const [language,width,height] of [['en',1440,900],['sv',390,844]]) {
-  await query('savepoint eps_history_browser');const context=await browser.newContext({viewport:{width,height}});page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await query('savepoint eps_history_browser');const context=await browser.newContext({viewport:{width,height}});page=await context.newPage();await setBrowserFixture(page,origin,{report:opened,session:actor});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const sv=language==='sv',button=page.getByRole('button',{name:sv?'Patientöversikt (EPS)':'Patient summary (EPS)',exact:true});
   try {
    await page.goto(`${origin}/?${language}`);await page.waitForFunction(()=>document.querySelector('.eps-control > button')?.disabled===false);
@@ -61,7 +62,7 @@ export async function epsHistoryBrowser({database,query,sessions,configuration,a
    if(!await page.getByRole('dialog').isVisible()){await page.waitForFunction(()=>document.querySelector('.eps-control > button')?.disabled===false);await button.click();}
    const patientRow=page.getByRole('row').filter({hasText:'different-current-identity'}).first();await patientRow.getByRole('button').click();
    const proposed=page.getByLabel(sv?'Exakt värde att spara':'Exact value to save',{exact:true});assert.equal(await proposed.inputValue(),'different-current-identity');
-   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:`/tmp/eps007-preview-${language}.png`});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:diagnosticPath(`eps007-preview-${language}.png`)});
    await page.getByRole('button',{name:sv?'Ersätt med vald källa':'Replace with selected source',exact:true}).click();
    await page.getByLabel('Identity',{exact:true}).filter({hasText:'different-current-identity'}).waitFor({timeout:15000});
    const warning=page.getByRole('alert').filter({hasText:sv?'Patientidentifieraren skiljer sig':'The patient identifier differs'});await warning.first().waitFor({timeout:15000});
@@ -84,11 +85,11 @@ export async function epsHistoryBrowser({database,query,sessions,configuration,a
     assert.equal(await button.isDisabled(),true);await warning.first().waitFor();
    }
    const lineage=await imports.history(token,report.id);assert.equal(lineage.inconsistent,true);assert.ok(lineage.items.some(item=>item.source.includes('2020-05-12')));assert.deepEqual(errors,[]);
-   await page.screenshot({path:`/tmp/eps007-identity-${language}.png`});
-  }catch(error){await page.screenshot({path:'/tmp/eps007-failure.png'});await writeFile('/tmp/eps007-failure.html',await page.content());throw error;}finally{await context.close();await query('rollback to savepoint eps_history_browser');await query('release savepoint eps_history_browser');}
+   await page.screenshot({path:diagnosticPath(`eps007-identity-${language}.png`)});
+  }catch(error){await page.screenshot({path:diagnosticPath('eps007-failure.png')});await writeFile(diagnosticPath('eps007-failure.html'),await page.content());throw error;}finally{await context.close();await query('rollback to savepoint eps_history_browser');await query('release savepoint eps_history_browser');}
  }
  // Exercise exact units and semantic destination through the actual admin panel.
- await query('savepoint eps_history_admin');const context=await browser.newContext({viewport:{width:1440,height:900}});page=await context.newPage();
+ await query('savepoint eps_history_admin');const context=await browser.newContext({viewport:{width:1440,height:900}});page=await context.newPage();await setBrowserFixture(page,origin,{report:opened,session:actor});
  try {
   await page.goto(`${origin}/?admin`);await page.locator('.hospital-mapping-summary').filter({hasText:'29463-7'}).getByRole('button',{name:'Edit',exact:true}).click();await page.locator('.hospital-mapping-editor:visible').getByLabel('Unit code',{exact:true}).first().waitFor();assert.equal(await page.locator('.hospital-mapping-editor:visible').getByLabel('Unit code',{exact:true}).first().inputValue(),'kg');
   await page.getByRole('combobox',{name:/^Destination field/}).first().selectOption('eNarrative.01');await page.getByRole('button',{name:'Save EPS draft',exact:true}).click();
@@ -97,7 +98,7 @@ export async function epsHistoryBrowser({database,query,sessions,configuration,a
   await page.getByRole('combobox',{name:/^Destination field/}).first().selectOption(historyFieldId);
   await page.locator('.hospital-mapping-editor:visible').getByLabel('Unit code',{exact:true}).first().fill('g');
   await page.getByRole('button',{name:'Save EPS draft',exact:true}).click();await page.getByRole('status').filter({hasText:'3 compatible · 0 need attention'}).waitFor();
-  await page.locator('.hospital-integration-status').getByText('Draft revision: 3',{exact:true}).waitFor();const exported=await configuration.export(adminToken,'3');assert.equal(exported.definition.clinicalMappings[0].expectedUnit.code,'g');assert.equal(exported.definition.clinicalMappings[1].semanticRole,'historical-procedure');await page.screenshot({path:'/tmp/eps007-admin.png'});
- }catch(error){await page.screenshot({path:'/tmp/eps007-failure.png'});await writeFile('/tmp/eps007-failure.html',await page.content());throw error;}finally{await context.close();await query('rollback to savepoint eps_history_admin');await query('release savepoint eps_history_admin');}
- }catch(error){if(page&&!page.isClosed()){await page.screenshot({path:'/tmp/eps007-failure.png'});await writeFile('/tmp/eps007-failure.html',await page.content());}await writeFile('/tmp/eps007-failures.json',JSON.stringify(failures,null,2));throw error;}finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
+  await page.locator('.hospital-integration-status').getByText('Draft revision: 3',{exact:true}).waitFor();const exported=await configuration.export(adminToken,'3');assert.equal(exported.definition.clinicalMappings[0].expectedUnit.code,'g');assert.equal(exported.definition.clinicalMappings[1].semanticRole,'historical-procedure');await page.screenshot({path:diagnosticPath('eps007-admin.png')});
+ }catch(error){await page.screenshot({path:diagnosticPath('eps007-failure.png')});await writeFile(diagnosticPath('eps007-failure.html'),await page.content());throw error;}finally{await context.close();await query('rollback to savepoint eps_history_admin');await query('release savepoint eps_history_admin');}
+ }catch(error){if(page&&!page.isClosed()){await page.screenshot({path:diagnosticPath('eps007-failure.png')});await writeFile(diagnosticPath('eps007-failure.html'),await page.content());}await writeFile(diagnosticPath('eps007-failures.json'),JSON.stringify(failures,null,2));throw error;}finally{await browser?.close();if(server)await new Promise(resolve=>server.close(resolve));}
 }

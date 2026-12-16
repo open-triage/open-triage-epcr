@@ -97,13 +97,34 @@ const decode = (value: string): string => value.replace(/&quot;/g, '"').replace(
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 function attributes(source: string): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const match of source.matchAll(/([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(["'])(.*?)\2/g)) result[match[1]!] = decode(match[3]!);
+  const result: Record<string, string> = Object.create(null);
+  // Consume each complete attribute once. Never restart inside a malformed
+  // name or an unterminated quoted value.
+  let offset = 0;
+  function skipWhitespace() {
+    while (offset < source.length && /\s/.test(source[offset]!)) offset++;
+  }
+  while (offset < source.length) {
+    skipWhitespace();
+    if (offset === source.length || !/[A-Za-z_:]/.test(source[offset]!)) break;
+    const start = offset++;
+    while (offset < source.length && /[-A-Za-z0-9_:.]/.test(source[offset]!)) offset++;
+    const name = source.slice(start, offset);
+    skipWhitespace();
+    if (source[offset++] !== "=") break;
+    skipWhitespace();
+    const quote = source[offset++];
+    if (quote !== '"' && quote !== "'") break;
+    const end = source.indexOf(quote, offset);
+    if (end < 0) break;
+    result[name] = decode(source.slice(offset, end));
+    offset = end + 1;
+  }
   return result;
 }
 
 function text(source: string): string {
-  return decode(source.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  return decode(source.replace(/<[^<>]+>/g, " ")).replace(/\s+/g, " ").trim();
 }
 
 function renderedMessage(assertion: NemsisAssertionSource, primaryElementId: string,

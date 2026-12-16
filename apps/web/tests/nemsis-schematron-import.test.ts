@@ -28,6 +28,15 @@ const fixtureEncounters = JSON.parse(readFileSync(resolve(process.cwd(),
   };
 type FixtureGroup = { key: string; groupId: string; instanceId: string; parentInstanceId?: string; elements: Record<string, unknown[]> };
 
+test("Schematron attribute parsing handles long whitespace and never restarts in malformed values", () => {
+  const spaced = source.replace('id="EMSDataSet"', "id" + " ".repeat(50_000) + "= 'EMSDataSet'");
+  assert.equal(importNemsisEmsSchematron(spaced, NEMSIS_351_EMS_NORMALIZATIONS).build, NEMSIS_351_EMS_BUILD);
+  for (const prefix of ["a".repeat(50_000), "unterminated='"]) {
+    const malformed = source.replace('id="EMSDataSet"', prefix + ' id="EMSDataSet"');
+    assert.throws(() => importNemsisEmsSchematron(malformed, NEMSIS_351_EMS_NORMALIZATIONS), NemsisSchematronCompatibilityError);
+  }
+});
+
 test("the pinned official EMS corpus is completely accounted for with immutable provenance", () => {
   const imported = importNemsisEmsSchematron(source, NEMSIS_351_EMS_NORMALIZATIONS,
     { release: NEMSIS_351_EMS_RELEASE, build: NEMSIS_351_EMS_BUILD, sha256: NEMSIS_351_EMS_SOURCE_SHA256 });

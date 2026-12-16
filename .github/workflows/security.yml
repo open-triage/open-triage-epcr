@@ -53,7 +53,7 @@ jobs:
         with:
           node-version: 22
       - if: matrix.target == 'config'
-        uses: azure/setup-helm@v5
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
         with:
           version: v3.22.2
       - if: matrix.target == 'android'

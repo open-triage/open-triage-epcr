@@ -1,3 +1,4 @@
+export const baseCatalogRelease: string;
 export interface BaseCatalogBundle {
   catalog: { release: string; dataset: string; schemaVersion: string; provenance: Record<string, unknown> };
   mapping: unknown;
