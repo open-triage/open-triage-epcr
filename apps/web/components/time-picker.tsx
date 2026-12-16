@@ -3,7 +3,7 @@
 import { clinicalInstantParts, clinicalWallTimeCandidates, useAgencyTimeZone } from "../app/agency-time-zone";
 import { useRegionalFormat } from "../app/regional-format";
 import { resolveMessage, type AgencyLanguage } from "../app/localization";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { adjustClinicalDate, adjustClockPart, formatClinicalDate, formatClinicalTime, localClinicalDate, parseClinicalTime, repeatDelay } from "../app/time-picker";
 
 type ClockPart = "hours" | "minutes";
@@ -37,10 +37,9 @@ export function TimePicker({ language = "en", label, value, onChange, date = "",
   const [draftDate, setDraftDate] = useState(date || initialDate || localClinicalDate(new Date(), zone));
   const popover = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const frame = window.requestAnimationFrame(() => popover.current?.querySelector<HTMLElement>("[role='spinbutton']")?.focus());
-    return () => window.cancelAnimationFrame(frame);
+  useLayoutEffect(() => {
+    // Focus before the first paint so a later frame cannot redirect a user's first keystroke.
+    if (open) popover.current?.querySelector<HTMLElement>("[role='spinbutton']")?.focus();
   }, [open]);
 
   function showPicker() {
