@@ -48,7 +48,7 @@ export async function assembleContractRuntime(root, destination) {
         const matcher = pattern(target.slice(2));
         const matching = inventory.map(file => [file, matcher.exec(file)]).filter(([, result]) => result);
         assert(matching.length, `Export ${key} has no packaged runtime files`);
-        for (const [file, result] of matching) entries.push({ specifier: '@open-triage/contracts' + key.slice(1).replace('*', result[1]), target: file });
+        for (const [file, result] of matching) entries.push({ specifier: '@open-triage/contracts' + key.slice(1).replaceAll('*', () => result[1]), target: file });
       } else {
         assert(inventory.includes(target.slice(2)), `Declared runtime export ${key} is missing ${target}`);
         entries.push({ specifier: key === '.' ? '@open-triage/contracts' : '@open-triage/contracts' + key.slice(1), target: target.slice(2) });
@@ -57,6 +57,19 @@ export async function assembleContractRuntime(root, destination) {
   }
   await mkdir(join(destination, 'node_modules/@open-triage'), { recursive: true });
   await cp(packageDirectory, join(destination, 'node_modules/@open-triage/contracts'), { recursive: true });
+  // The runtime also copies the production npm installation. Stage only the
+  // contract's declared dependency tree so the smoke test stays isolated.
+  const installed = new Set();
+  async function stageDependencies(manifest) {
+    for (const name of Object.keys(manifest.dependencies ?? {})) {
+      if (installed.has(name)) continue;
+      installed.add(name);
+      const source = join(root, 'node_modules', name);
+      await cp(source, join(destination, 'node_modules', name), {recursive:true});
+      await stageDependencies(JSON.parse(await readFile(join(source, 'package.json'), 'utf8')));
+    }
+  }
+  await stageDependencies(metadata);
   return { entries, packageDirectory };
 }
 

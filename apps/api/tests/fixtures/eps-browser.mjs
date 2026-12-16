@@ -1,3 +1,4 @@
+import { diagnosticPath } from './browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -30,7 +31,7 @@ export async function epsBrowser({service,token,reportId,organizationId,userId,c
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    assert.equal(await page.getByRole('dialog').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),true);
    const close=page.getByRole('button',{name:language==='en'?'Close':'Stäng',exact:true});assert.equal(await close.evaluate(el=>el===document.activeElement),true);
-   await page.screenshot({path:`/tmp/eps004-${language}.png`});
+   await page.screenshot({path:diagnosticPath(`eps004-${language}.png`)});
    await page.keyboard.press('Escape');assert.equal(await button.evaluate(el=>el===document.activeElement),true);
    let releaseIdentity,identitySeen;const identityStarted=new Promise(resolve=>identitySeen=resolve);
    delayed={gate:new Promise(resolve=>releaseIdentity=resolve),seen:identitySeen};

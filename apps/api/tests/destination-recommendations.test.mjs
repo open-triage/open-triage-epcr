@@ -54,3 +54,18 @@ test('initial assignment open and draft reopen load current scoped destinations 
  assert.equal(reads.filter(row=>row.sql.includes('from forms.form_version')).length,1,'both service paths reuse pinned definitions');
  assert.deepEqual(reads.filter(row=>row.sql.includes('from app_identity.destination_directory')).map(row=>row.params[0]),['agency-a','agency-a','agency-b','agency-b']);
 });
+
+test('both destination directories reject non-scalar filters before querying', async () => {
+  const {DestinationService} = await import('../dist/hospital/destination.service.js');
+  const calls = [];
+  const service = new DestinationService({query: async (_, parameters) => { calls.push(parameters); return []; }},
+    {requireCapability: async () => ({organization: {id: 'agency'}})});
+  const id = '00000000-0000-4000-8000-000000000001';
+  for (const admin of [false, true]) {
+    for (const [search, cursor] of [[['a','b']], [{}], [null], ['a'.repeat(101)], ['', [id]], ['', {}], ['', null], ['', '']]) {
+      await assert.rejects(service.list('token', search, cursor, admin), e => e.getStatus?.() === 422);
+    }
+    await service.list('token', '  Hospital  ', id, admin);
+  }
+  assert.deepEqual(calls, [false,true].map(admin => ['agency',admin,id,'Hospital']));
+});

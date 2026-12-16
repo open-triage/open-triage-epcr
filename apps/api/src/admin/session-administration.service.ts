@@ -1,6 +1,6 @@
 import { assertUserAdministrationCeiling } from "./user-administration-authority.js";
 import { localPolicy } from "../authentication/local-policy.js";
-import { createHash } from "node:crypto";
+import { tokenDigest as digest } from "../sessions/session-tokens.js";
 import { ConflictException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import type { AdminSessionList, ResetAdminCredentialCommand, ResetAdminCredentialResult,
@@ -11,7 +11,6 @@ import { ClinicianSessionService } from "../sessions/clinician-session.service.j
 import { selectedInstallationSettings } from "../config/installation-settings.js";
 import { mutationRows } from "../database/mutation-result.js";
 
-const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const iso = (value: Date | string) => new Date(value).toISOString();
 
 type SessionRow = {

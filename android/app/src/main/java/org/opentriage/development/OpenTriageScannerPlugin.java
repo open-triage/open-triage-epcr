@@ -18,8 +18,7 @@ public class OpenTriageScannerPlugin extends LifecycleBoundPlugin {
     private boolean scanning;
     @PluginMethod public void scan(PluginCall call) {
         withReplyRealm(call, () -> {
-            String url = getBridge().getWebView().getUrl();
-            if (url == null || !url.startsWith("https://localhost/")) { rejectCall(call, "Unapproved UI origin", "SCANNER_FAILED"); return; }
+            if (!approvedUiOrigin()) { rejectCall(call, "Unapproved UI origin", "SCANNER_FAILED"); return; }
             if (scanning) { rejectCall(call, "Scanner already active", "SCANNER_FAILED"); return; }
             scanning = true;
             if (getPermissionState("camera") != PermissionState.GRANTED) requestPermissionForAlias("camera", call, "cameraPermission");

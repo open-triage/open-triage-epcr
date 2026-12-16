@@ -21,9 +21,9 @@ export function validateDestination(input:unknown,editing:boolean):SaveDestinati
 @Injectable()
 export class DestinationService {
  constructor(@InjectDataSource() private readonly database:DataSource,private readonly sessions:ClinicianSessionService){}
- async list(token:string,search='',cursor?:string,admin=false):Promise<DestinationPage>{
+ async list(token:string,search:unknown='',cursor?:unknown,admin=false):Promise<DestinationPage>{
   const actor=admin?await this.sessions.requireCapability(token,'settings:read'):await this.sessions.requireCapability(token,'clinical:document');
-  if(cursor&&!uuid.test(cursor)||search.length>100)throw new UnprocessableEntityException({code:'hospital.destinationInvalid'});
+  if(typeof search!=='string'||search.length>100||cursor!==undefined&&(typeof cursor!=='string'||!uuid.test(cursor)))throw new UnprocessableEntityException({code:'hospital.destinationInvalid'});
   const rows=await this.database.query<DestinationEntry[]>(`select ${columns} from app_identity.destination_directory
    where group_id=app_identity.organization_group($1) and ($2::boolean or active)
     and ($3::uuid is null or id>$3) and ($4='' or strpos(lower(display_name),lower($4))>0 or strpos(lower(local_code),lower($4))>0)

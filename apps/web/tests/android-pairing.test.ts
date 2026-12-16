@@ -31,3 +31,10 @@ test("pairing accepts the configurable lifetime and rejects expiry outside its b
  }
  for(const offset of [0,-1,1440*60000+30001])assert.throws(()=>parseAndroidPairing(JSON.stringify({version:1,...code(),expiresAt:new Date(now+offset).toISOString(),caPem:""}),now));
 });
+test("pairing accepts bounded PEM chains and rejects malformed or repeated delimiters", () => {
+  const block = "-----BEGIN CERTIFICATE-----\r\nYQ==\r\n-----END CERTIFICATE-----";
+  assert.equal(parseAndroidPairing(createAndroidPairing(code(), block.repeat(16))).caPem, block.repeat(16));
+  for (const pem of [block.repeat(17), block + "junk", " \t", block.replace("YQ==", " "), block.repeat(15) + "-----BEGIN CERTIFICATE-----" + " ".repeat(40000)]) {
+    assert.throws(() => createAndroidPairing(code(), pem), /Invalid public CA/);
+  }
+});

@@ -42,7 +42,7 @@ public class NativeReplyLifecycleTest {
     }
     private String evaluate(ActivityScenario<MainActivity> scenario,String script) throws Exception {
         var value=new AtomicReference<String>();var ready=new CountDownLatch(1);
-        scenario.onActivity(activity -> activity.getBridge().getWebView().evaluateJavascript(script,result->{value.set(result);ready.countDown();}));
+        AndroidWebView.onView(scenario, view -> view.evaluateJavascript(script,result->{value.set(result);ready.countDown();}));
         assertTrue("WebView must answer",ready.await(10,TimeUnit.SECONDS));return value.get();
     }
     private void waitFor(ActivityScenario<MainActivity> scenario,String predicate) throws Exception {

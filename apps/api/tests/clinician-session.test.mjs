@@ -5,7 +5,7 @@ import { UnauthorizedException } from "@nestjs/common";
 import { createPasswordVerifier, verifyPassword } from "../dist/identity/password.js";
 import { bearerToken, SESSION_COOKIE } from "../dist/sessions/clinician-session.controller.js";
 import { ClinicianSessionService, coarseDeviceLabel } from "../dist/sessions/clinician-session.service.js";
-import { validateChangePassword, validateCreateClinicianSession, validateReauthenticate } from "../dist/sessions/clinician-session.validation.js";
+import { validateCredentialRotation, validateCreateClinicianSession, validateReauthenticate } from "../dist/sessions/clinician-session.validation.js";
 
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
@@ -72,13 +72,13 @@ test("local authentication bounds credentials before database and password work"
   for (const invalid of [{ username: username + "a", password }, { username: "test\0", password },
     { username, password: password + "x" }]) assert.throws(() => validateCreateClinicianSession(invalid));
   assert.throws(() => validateReauthenticate({ currentPassword: password + "x" }));
-  assert.throws(() => validateChangePassword({ currentPassword: password + "x", newPassword: password, csrfToken: "proof" }));
+  assert.throws(() => validateCredentialRotation({ currentPassword: password + "x", newPassword: password, csrfToken: "proof" }));
 });
 
 test("a password change rejects missing CSRF proof before processing a replacement password", async () => {
   const { dataSource } = instrumentedDataSource(() => []);
   const sessions = new ClinicianSessionService(dataSource);
-  await assert.rejects(sessions.changePassword("unknown", { currentPassword: "old", newPassword: "invalid", csrfToken: "" }),
+  await assert.rejects(sessions.rotateLocalCredential("unknown", { currentPassword: "old", newPassword: "invalid", csrfToken: "" }),
     UnauthorizedException);
 });
 
@@ -89,11 +89,11 @@ test("session device labels deliberately collapse identifying user-agent detail"
 });
 
 test("password replacement validates a strong new secret and a CSRF proof", () => {
-  assert.deepEqual(validateChangePassword({
+  assert.deepEqual(validateCredentialRotation({
     currentPassword: "temporary password", newPassword: "replacement password!", csrfToken: "csrf-proof"
   }), { currentPassword: "temporary password", newPassword: "replacement password!", csrfToken: "csrf-proof" });
-  assert.throws(() => validateChangePassword({ currentPassword: "old", newPassword: "short", csrfToken: "csrf" }), /12/);
-  assert.throws(() => validateChangePassword({ currentPassword: "old", newPassword: "long enough password" }), /CSRF/);
+  assert.throws(() => validateCredentialRotation({ currentPassword: "old", newPassword: "short", csrfToken: "csrf" }), /12/);
+  assert.throws(() => validateCredentialRotation({ currentPassword: "old", newPassword: "long enough password" }), /CSRF/);
 });
 
 test("reauthentication validation accepts only a current password", () => {
@@ -168,7 +168,7 @@ test("password replacement commits credential, revocation, audits, and its repla
     return [];
   });
 
-  const created = await new ClinicianSessionService(dataSource).changePassword("old-token", {
+  const created = await new ClinicianSessionService(dataSource).rotateLocalCredential("old-token", {
     currentPassword, newPassword: "Permanent password 84!", csrfToken
   }, now);
 
@@ -288,7 +288,7 @@ test("a late password replacement audit failure rolls back credentials, revocati
     return [];
   });
 
-  await assert.rejects(new ClinicianSessionService(dataSource).changePassword("old-token", {
+  await assert.rejects(new ClinicianSessionService(dataSource).rotateLocalCredential("old-token", {
     currentPassword, newPassword: "Permanent password 84!", csrfToken
   }, now), (error) => error === failure);
   assert.ok(events.some(({ sql }) => sql.startsWith("update app_identity.local_credential")));
@@ -407,7 +407,28 @@ test('password replacement cannot revive temporary authority that expired during
   if(sql.startsWith('select c.password_verifier'))return [{...row,password_verifier:verifier}];
   if(sql.startsWith('select capability.key'))return [{capability_key:'clinical:document'}];return [];
  });
- await assert.rejects(new ClinicianSessionService(dataSource).changePassword('token',{currentPassword:password,newPassword:'Replacement personal password 43!',csrfToken:csrf}),UnauthorizedException);
+ await assert.rejects(new ClinicianSessionService(dataSource).rotateLocalCredential('token',{currentPassword:password,newPassword:'Replacement personal password 43!',csrfToken:csrf}),UnauthorizedException);
  assert.equal(events.some(e=>e.sql.startsWith('update app_identity.local_credential')),false);
  assert.equal(events.some(e=>e.sql.startsWith('insert into app_identity.app_session')),false);
+});
+
+test('authorization requires a single nonempty bearer token and keeps cookie precedence', () => {
+  for (const value of ['Bearer ' + ' '.repeat(65536), 'Bearer one two', 'Bearer a\nb', ['Bearer one'], 'Bearer\ninvalid']) {
+    assert.throws(() => bearerToken(value), UnauthorizedException);
+  }
+  assert.equal(bearerToken('bEaReR\t abc'), 'abc');
+  assert.equal(bearerToken('Bearer one two', SESSION_COOKIE + '=cookie'), 'cookie');
+});
+
+test('issued session cookies contain only fresh opaque tokens with restricted scope', async () => {
+  const {setSessionCookie} = await import('../dist/sessions/clinician-session.controller.js');
+  const {issueOpaqueToken, tokenDigest} = await import('../dist/sessions/session-tokens.js');
+  const sessionToken = issueOpaqueToken(), session = {expiresAt:'2030-01-01T00:00:00Z', csrfToken:issueOpaqueToken()};
+  assert.match(sessionToken, /^[\w-]{43}$/);
+  assert.notEqual(session.csrfToken, sessionToken);
+  assert.equal(tokenDigest(sessionToken), digest(sessionToken));
+  let cookie;
+  assert.equal(setSessionCookie({cookie(...args){cookie=args;}}, {sessionToken,session}),session);
+  assert.deepEqual(cookie,[SESSION_COOKIE,sessionToken,{secure:true,httpOnly:true,sameSite:'strict',path:'/api',expires:new Date(session.expiresAt)}]);
+  assert.equal(JSON.stringify(session).includes(sessionToken), false);
 });

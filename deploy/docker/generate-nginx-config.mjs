@@ -1,3 +1,4 @@
+import { parse } from "parse5";
 import { createHash } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -16,13 +17,19 @@ export async function inlineScriptHashes(exportDirectory) {
   for (const file of await filesBelow(exportDirectory)) {
     if (extname(file) !== ".html") continue;
     const html = await readFile(file, "utf8");
-    if (/<style(?:\s|>)/i.test(html) || /\sstyle\s*=/i.test(html)) {
-      throw new Error(`Static export contains inline styles that the CSP would block: ${file}`);
-    }
-    for (const match of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/gi)) {
-      if (/\bsrc\s*=/i.test(match[1])) continue;
-      const digest = createHash("sha256").update(match[2]).digest("base64");
-      hashes.add(`'sha256-${digest}'`);
+    const pending = [...parse(html).childNodes];
+    while (pending.length) {
+      const node = pending.pop();
+      if (!node.tagName) continue;
+      if (node.tagName === "style" || node.attrs.some(attr => attr.name === "style")) {
+        throw new Error(`Static export contains inline styles that the CSP would block: ${file}`);
+      }
+      if (node.tagName === "script" && !node.attrs.some(attr => attr.name === "src")) {
+        const source = node.childNodes.map(child => child.value).join("");
+        const digest = createHash("sha256").update(source).digest("base64");
+        hashes.add(`'sha256-${digest}'`);
+      }
+      for (const child of node.childNodes) pending.push(child);
     }
   }
   if (!hashes.size) throw new Error("Static export contained no inline scripts to authorize");

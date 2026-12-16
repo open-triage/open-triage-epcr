@@ -13,7 +13,7 @@ import org.junit.runner.RunWith;
 public class NativeStartupTest {
     private String evaluate(ActivityScenario<MainActivity> activity,String script) throws Exception {
         var value=new java.util.concurrent.atomic.AtomicReference<String>();var done=new java.util.concurrent.CountDownLatch(1);
-        activity.onActivity(screen->screen.getBridge().getWebView().evaluateJavascript(script,result->{value.set(result);done.countDown();}));
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(script,result->{value.set(result);done.countDown();}));
         assertTrue(done.await(10,java.util.concurrent.TimeUnit.SECONDS));return value.get();
     }
     private String evaluateString(ActivityScenario<MainActivity> activity,String script) throws Exception {
@@ -73,19 +73,25 @@ public class NativeStartupTest {
         waitForDocument(activity,"Boolean(window.__routeProof?.connectionContext)");
         String originalContext=evaluateString(activity,"window.__routeProof.connectionContext");
         for(String route:new String[]{"/review-call/?report=11111111-1111-4111-8111-111111111111&dataset=synthetic&language=en","/enroll/?language=en"}){
-            var view=new java.util.concurrent.atomic.AtomicReference<android.webkit.WebView>();
-            var client=new java.util.concurrent.atomic.AtomicReference<android.webkit.WebViewClient>();
-            activity.onActivity(screen->{view.set(screen.getBridge().getWebView());client.set(view.get().getWebViewClient());});
             var url=android.net.Uri.parse("https://localhost"+route);
             var request=new android.webkit.WebResourceRequest(){
                 public android.net.Uri getUrl(){return url;}public boolean isForMainFrame(){return true;}public boolean isRedirect(){return false;}public boolean hasGesture(){return false;}public String getMethod(){return "GET";}public java.util.Map<String,String> getRequestHeaders(){return java.util.Map.of("Accept","text/html");}
             };
-            var response=client.get().shouldInterceptRequest(view.get(),request);assertNotNull(response);assertEquals(200,response.getStatusCode());assertEquals("text/html",response.getMimeType());
+            // Read WebView properties on the UI thread, then run interception
+            // on the instrumentation thread as Chromium does for resource I/O.
+            var intercept=new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Callable<android.webkit.WebResourceResponse>>();
+            AndroidWebView.onView(activity, view -> {
+                assertFalse(view.getSettings().getAllowContentAccess());
+                assertFalse(view.getSettings().getAllowFileAccess());
+                var client=view.getWebViewClient();
+                intercept.set(()->client.shouldInterceptRequest(view,request));
+            });
+            var response=intercept.get().call();assertNotNull(response);assertEquals(200,response.getStatusCode());assertEquals("text/html",response.getMimeType());
             String actual;try(var stream=response.getData()){actual=new String(stream.readNBytes(2*1024*1024),java.nio.charset.StandardCharsets.UTF_8);}
             String expected;try(var stream=InstrumentationRegistry.getInstrumentation().getTargetContext().getAssets().open("public"+url.getPath()+"index.html")){expected=new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);}
             assertTrue("The real framework handler must serve this exported page body, not the homepage fallback",actual.contains(expected.substring(expected.indexOf("<body"))));
             String before=evaluate(activity,"performance.timeOrigin");
-            activity.onActivity(screen->screen.getBridge().getWebView().loadUrl(url.toString()));
+            AndroidWebView.onView(activity, view -> view.loadUrl(url.toString()));
             waitForDocument(activity,"document.readyState==='complete' && performance.timeOrigin!=="+before+" && location.pathname==="+org.json.JSONObject.quote(url.getPath())+" && Boolean(window.Capacitor?.nativePromise)");
             for(int pass=0;pass<2;pass++){
                 evaluate(activity,"window.__routeProof=null;(async()=>{const state=await window.Capacitor.nativePromise('OpenTriageConnection','state',{});const version=await window.Capacitor.nativePromise('OpenTriageConnection','version',{});window.__routeProof={context:state.connectionContext,version:version.versionCode,runtime:version,platform:window.Capacitor.getPlatform()};})()");
@@ -95,11 +101,11 @@ public class NativeStartupTest {
                 assertEquals("The visible document path is preserved",url.getEncodedPath(),evaluateString(activity,"location.pathname"));
                 assertEquals("The document remains on the approved bundled origin","https://localhost",evaluateString(activity,"location.origin"));
                 assertEquals("The visible document query is preserved",url.getEncodedQuery(),evaluateString(activity,"location.search.slice(1)"));
-                if(pass==0){before=evaluate(activity,"performance.timeOrigin");activity.onActivity(screen->screen.getBridge().getWebView().reload());waitForDocument(activity,"document.readyState==='complete' && performance.timeOrigin!=="+before+" && Boolean(window.Capacitor?.nativePromise)");}
+                if(pass==0){before=evaluate(activity,"performance.timeOrigin");AndroidWebView.onView(activity, view -> view.reload());waitForDocument(activity,"document.readyState==='complete' && performance.timeOrigin!=="+before+" && Boolean(window.Capacitor?.nativePromise)");}
             }
         }
         String beforeHome=evaluate(activity,"performance.timeOrigin");
-        activity.onActivity(screen->screen.getBridge().getWebView().loadUrl("https://localhost/"));
+        AndroidWebView.onView(activity, view -> view.loadUrl("https://localhost/"));
         waitForDocument(activity,"document.readyState==='complete' && performance.timeOrigin!=="+beforeHome+" && location.pathname==='/' && Boolean(window.Capacitor?.nativePromise)");
     }
     @Test public void startupExcludesAppEmojiInitializerAndChecksFixtureFontProfile() throws Exception {
@@ -116,7 +122,7 @@ public class NativeStartupTest {
             while(!rendered&&System.currentTimeMillis()<deadline) {
                 var response=new java.util.concurrent.atomic.AtomicReference<String>();
                 var ready=new java.util.concurrent.CountDownLatch(1);
-                activity.onActivity(screen->screen.getBridge().getWebView().evaluateJavascript("document.readyState==='complete' && location.origin==='https://localhost' && document.body.children.length>0",value->{response.set(value);ready.countDown();}));
+                AndroidWebView.onView(activity, view -> view.evaluateJavascript("document.readyState==='complete' && location.origin==='https://localhost' && document.body.children.length>0",value->{response.set(value);ready.countDown();}));
                 assertTrue("Bundled WebView must answer",ready.await(10,java.util.concurrent.TimeUnit.SECONDS));
                 rendered="true".equals(response.get());if(!rendered)Thread.sleep(100);
             }

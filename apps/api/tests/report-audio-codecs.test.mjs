@@ -34,3 +34,9 @@ test('a real duration-less live WebM longer than five minutes is rejected withou
     await assert.rejects(normalizer.normalize(await readFile(file), 'audio/webm'), /exceeds the five-minute limit/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('the normalizer rejects other input formats and untrusted type names', async () => {
+  const normalizer = new ReportAudioNormalizer();
+  await assert.rejects(normalizer.normalize(Buffer.from('text'), '../untrusted'), /invalid source recording/);
+  await assert.rejects(normalizer.normalize(Buffer.from('#EXTM3U\n#EXT-X-ENDLIST\n'), 'audio/webm'), /could not be decoded/);
+});

@@ -14,7 +14,7 @@ import org.junit.Test;
 public class NativeTransitionResumeTest {
  private String evaluate(ActivityScenario<MainActivity> activity,String script)throws Exception{
   var result=new AtomicReference<String>();var done=new CountDownLatch(1);
-  activity.onActivity(screen->screen.getBridge().getWebView().evaluateJavascript(script,value->{result.set(value);done.countDown();}));
+  AndroidWebView.onView(activity, view -> view.evaluateJavascript(script,value->{result.set(value);done.countDown();}));
   assertTrue(done.await(10,TimeUnit.SECONDS));return result.get();
  }
  private void waitFor(ActivityScenario<MainActivity> activity,String expression)throws Exception{

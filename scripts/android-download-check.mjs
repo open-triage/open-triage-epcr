@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { approvedAndroidReleaseUrl, parseAndroidReleaseDescriptor } from '@open-triage/contracts/android-release';
 import { verifyAndroidArtifact } from '@open-triage/contracts/android-artifact';
@@ -25,12 +25,15 @@ assert.equal(descriptor.applicationId,catalog.signingIdentity.applicationId);ass
 const sdk=process.env.ANDROID_HOME??process.env.ANDROID_SDK_ROOT;assert(sdk,'ANDROID_HOME is required for real APK metadata/signature verification');
 const destination=join(root,'.local/android-download-validation',String(descriptor.versionCode));await mkdir(destination,{recursive:true,mode:0o700});
 const staging=await mkdtemp(join(destination,'.verify-')), temporary=join(staging,'download.apk');
-const file=await open(temporary,'wx',0o600);
+const file=await open(temporary,'wx+',0o600);
 let installed=false;
 try{
  await verifyAndroidArtifact(selected.downloadUrl,descriptor.apkBytes,descriptor.apkSha256,fetch,async bytes=>file.writeFile(bytes));
- await file.sync();await file.close();
- assert.equal(createHash('sha256').update(await readFile(temporary)).digest('hex'),descriptor.apkSha256,'Downloaded bytes must match the approved digest');
+ await file.sync();
+ const hash=createHash('sha256');
+ for await(const chunk of file.createReadStream({start:0,autoClose:false}))hash.update(chunk);
+ assert.equal(hash.digest('hex'),descriptor.apkSha256,'Downloaded bytes must match the approved digest');
+ await file.close();
  const metadata=execFileSync(join(sdk,'build-tools/36.0.0/aapt'),['dump','badging',temporary],{encoding:'utf8',timeout:30000});
  verifyApkMetadata(metadata,verifyApkSignature(sdk,temporary),descriptor);
  const apk=join(destination,descriptor.artifact);await rename(temporary,apk);

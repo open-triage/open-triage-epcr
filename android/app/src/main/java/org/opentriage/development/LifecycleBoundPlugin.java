@@ -15,13 +15,27 @@ public abstract class LifecycleBoundPlugin extends Plugin {
     private final Handler replyUi = new Handler(Looper.getMainLooper());
     private final NativeReplyGate replies = new NativeReplyGate(
         task -> replyUi.post(task), () -> Looper.myLooper() == Looper.getMainLooper(),
-        () -> replyRealm != null && getBridge().getWebView() == replyRealm && !getActivity().isDestroyed());
+        this::currentReplyRealm);
+
+    private boolean currentReplyRealm() {
+        if (replyRealm == null || getActivity().isDestroyed()) return false;
+        var current = getBridge().getWebView();
+        return current == replyRealm && WebViewPolicy.enforce(current);
+    }
+
+    /** Only call inside withReplyRealm, after the current view has been verified. */
+    protected final boolean approvedUiOrigin() {
+        String url = replyRealm.getUrl();
+        return url != null && url.startsWith("https://localhost/");
+    }
+
     @Override public final void load() {
         Runnable bind = () -> {
             // Registration may originate on a Capacitor worker. Inspect the
             // Activity/WebView and register resources only on its UI thread.
             if (getActivity().isDestroyed()) { replies.close(); return; }
             replyRealm = getBridge().getWebView();
+            WebViewPolicy.enforce(replyRealm);
             onReplyRealmReady();
         };
         if (Looper.myLooper() == Looper.getMainLooper()) bind.run(); else replyUi.post(bind);

@@ -1,7 +1,7 @@
 import { productionWorkflow } from "../authentication/production-workflow.js";
 import { lockInstallationForSession } from "./installation-session.js";
 import { localPolicy } from "../authentication/local-policy.js";
-import { createHash, randomBytes } from "node:crypto";
+import { issueOpaqueToken, tokenDigest as digest } from "./session-tokens.js";
 import { ConflictException, ForbiddenException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { SYNTHETIC_DEMO_FIXTURE, type ChangePasswordCommand, type ClinicianSession, type AuthenticatedSession, type CreateClinicianSessionCommand,
@@ -35,7 +35,6 @@ type SessionRow = Omit<CredentialRow, "password_verifier" | "username"> & {
 };
 export type CreatedSession = { session: AuthenticatedSession; sessionToken: string };
 const dummyVerifier = createPasswordVerifier("invalid-password-only");
-const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 const timestamp = (value: Date | string) => value instanceof Date ? value.getTime() : Date.parse(value);
 const REAUTHENTICATION_MILLISECONDS = 5 * 60 * 1_000;
 
@@ -102,8 +101,8 @@ export class ClinicianSessionService {
       account.organization_name = selectedAgency.name;
       account.shift_session_duration_hours = selectedAgency.shift_session_duration_hours;
     }
-    const sessionToken = randomBytes(32).toString("base64url");
-    const csrfToken = randomBytes(32).toString("base64url");
+    const sessionToken = issueOpaqueToken();
+    const csrfToken = issueOpaqueToken();
     const policy = await localPolicy(this.dataSource.manager, account.installation_account ? null : account.organization_id);
     if (account.installation_account) account.shift_session_duration_hours = 12;
     const normalExpiry = new Date(now.getTime() + (policy?.maximumSessionHours ?? account.shift_session_duration_hours) * 60 * 60 * 1_000);
@@ -208,7 +207,7 @@ export class ClinicianSessionService {
     if (!rows[0] || rows[0].csrf_sha256 !== digest(csrfToken)) throw new UnauthorizedException("A valid CSRF token is required");
   }
 
-  async changePassword(sessionToken: string, command: ChangePasswordCommand, suppliedNow?: Date, userAgent?: string,
+  async rotateLocalCredential(sessionToken: string, command: ChangePasswordCommand, suppliedNow?: Date, userAgent?: string,
     networkSource?: string): Promise<CreatedSession> {
     let now = suppliedNow ?? new Date();
     const result = await this.dataSource.transaction(async (manager) => {
@@ -253,8 +252,8 @@ export class ClinicianSessionService {
       );
       await this.audit(manager, account, "authentication.password_change", "succeeded");
 
-      const replacementSessionToken = randomBytes(32).toString("base64url");
-      const csrfToken = randomBytes(32).toString("base64url");
+      const replacementSessionToken = issueOpaqueToken();
+      const csrfToken = issueOpaqueToken();
       const policy = await localPolicy(manager, account.installation_account ? null : account.organization_id);
       const expiresAt = new Date(now.getTime() + (policy?.maximumSessionHours ?? (account.installation_account ? 12 : account.shift_session_duration_hours)) * 60 * 60 * 1_000);
       const inserted = mutationRows<{ id: string }>(await manager.query(`
@@ -453,7 +452,7 @@ export class ClinicianSessionService {
         JSON.stringify({kind:'oidc_personal',purpose:'reauthenticate',providerId:policy.providerId,identityRequestId,revision,proofPolicySha256:personalProofPolicyDigest(policy)})]);
       return {sessionToken:previousToken!,session:await this.getAuthenticated(previousToken!,now,false,manager)};
     }
-    const sessionToken=randomBytes(32).toString('base64url'),csrfToken=randomBytes(32).toString('base64url');
+    const sessionToken=issueOpaqueToken(),csrfToken=issueOpaqueToken();
     const maximum=await localPolicy(manager,account.organization_id);
     const sameUserTransition=proof.purpose==='reauthenticate' && previous?.user.id===account.user_id;
     const expiresAt=sameUserTransition ? new Date(previous!.expiresAt)

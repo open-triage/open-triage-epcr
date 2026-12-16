@@ -5,6 +5,7 @@ import path from 'node:path';
 import demoAssignedCalls from '../public/demo-assigned-calls.json';
 import demoOpenAssignment from '../public/demo-open-assignment.json';
 import productionSettings from '@open-triage/contracts/config/installation.production.json';
+const replacementUrl=`https://github.com/open-triage/open-triage-epcr/releases/download/android-candidate-2-0.1.0-rc.2/opentriage-0.1.0-rc.2-2-${'a'.repeat(64)}.apk`;
 let script:string,css:string;
 const call=demoAssignedCalls.assignedCalls[0]!,opened={...demoOpenAssignment,assignmentId:call.id},reportId=opened.report.id;
 const session={csrfToken:'upgrade-csrf',user:{id:opened.report.documentingUserId,displayName:'Fictional Upgrade Clinician'},organization:{id:'32000000-0000-4000-8000-000000000001',name:'Fictional Upgrade Agency'},capabilities:['clinical:document'],workspaceAvailable:true,startedAt:'2026-01-01T00:00:00Z',expiresAt:'2099-01-01T00:00:00Z'};
@@ -32,7 +33,7 @@ for(const language of ['en','sv'])test(`Android retirement gates new work withou
   if(url.pathname==='/api/android/compatibility'){
    policyReads++;expect(url.searchParams.get('versionCode')).toBe('1');
    if(holdPolicy){policyHeld=true;await new Promise<void>(resolve=>{releasePolicy=resolve;});}
-   return route.fulfill({json:{versionCode:1,status,reason:status==='compatible'?'supported':'retired',serverTime:'2026-11-01T00:00:00.000Z',deadline:status==='compatible'?null:'2026-11-02T00:00:00.000Z',replacement:status==='compatible'?null:{versionCode:2,versionName:'0.1.0-rc.2',tag:'android-candidate-2-0.1.0-rc.2',downloadUrl:`https://github.com/open-triage/open-triage-epcr/releases/download/android-candidate-2-0.1.0-rc.2/opentriage-0.1.0-rc.2-2-${'a'.repeat(64)}.apk`,apkSha256:'a'.repeat(64)},policyRevision:1,graceDays:90}});
+   return route.fulfill({json:{versionCode:1,status,reason:status==='compatible'?'supported':'retired',serverTime:'2026-11-01T00:00:00.000Z',deadline:status==='compatible'?null:'2026-11-02T00:00:00.000Z',replacement:status==='compatible'?null:{versionCode:2,versionName:'0.1.0-rc.2',tag:'android-candidate-2-0.1.0-rc.2',downloadUrl:replacementUrl,apkSha256:'a'.repeat(64)},policyRevision:1,graceDays:90}});
   }
   if(url.pathname==='/api/calls/assigned')return route.fulfill({json:demoAssignedCalls});
   if(url.pathname==='/api/reports/open')return route.fulfill({json:{openCalls:isOpen?[{reportId,callNumber:call.callNumber,lastSavedAt:new Date().toISOString(),syncStatus:'saved',validationErrorCount:0,revision:opened.report.revision,formVersionId:opened.report.formVersionId,catalogReleaseId:opened.report.catalogReleaseId}]:[],completedReportIds:[],refreshedAt:new Date().toISOString()}});
@@ -53,7 +54,7 @@ for(const language of ['en','sv'])test(`Android retirement gates new work withou
  if(language==='sv'){
   status='upgrade-required';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
   await expect(open).toBeDisabled();await expect(page.getByRole('button',{name:'Ny patient',exact:true})).toBeDisabled();await expect(page.getByRole('status').filter({hasText:'Uppdatera Android-appen innan'})).toBeVisible();
-  await expect(page.getByRole('link',{name:'Hämta 0.1.0-rc.2'})).toHaveAttribute('href',/github.com\/open-triage/);await expect(page.getByRole('link',{name:'Hämta 0.1.0-rc.2'})).not.toHaveAttribute('target');
+  await expect(page.getByRole('link',{name:'Hämta 0.1.0-rc.2'})).toHaveAttribute('href',replacementUrl);await expect(page.getByRole('link',{name:'Hämta 0.1.0-rc.2'})).not.toHaveAttribute('target');
  }else{
   await page.getByRole('group',{name:'Documentation presentation'}).getByRole('button',{name:'Stationary',exact:true}).click();
   await open.click();const firstName=page.getByRole('textbox',{name:'First Name',exact:true});await expect(firstName).toBeEnabled();

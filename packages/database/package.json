@@ -41,6 +41,7 @@
   "dependencies": {
     "@open-triage/contracts": "0.2.1",
     "dotenv": "^18.0.10",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "uuid": "14.0.3"
   }
 }

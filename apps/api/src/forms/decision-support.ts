@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { v5 as uuidV5 } from "uuid";
 import { localizedWestDefinition, shippedWestDefinition, westCatalogText, westColourLabels } from "../../../../defines/decision_support/west-localization.mjs";
 import { ConflictException, Logger } from "@nestjs/common";
 import {
@@ -74,12 +74,7 @@ function catalogFindingLabels(pinned: DecisionSupportDefinition) {
 
 /** The catalog identity depends on the installation and field, not the currently shipped version. */
 function elementIdentity(namespace: string, slug: string): string {
-  const uuidNamespace = Buffer.from("aec98e8f2405491eb420dc68ad66984e", "hex");
-  const bytes = createHash("sha1").update(uuidNamespace).update(`${namespace}.${slug}`).digest().subarray(0, 16);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = bytes.toString("hex");
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  return uuidV5(`${namespace}.${slug}`, "aec98e8f-2405-491e-b420-dc68ad66984e");
 }
 
 export function decisionSupportCatalogFields(definition: DecisionSupportDefinition, organizationId: string):

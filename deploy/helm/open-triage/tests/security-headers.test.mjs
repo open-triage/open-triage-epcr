@@ -13,6 +13,6 @@ test("production ingress redirects HTTP at TLS termination", () => {
 
   assert.match(output, /nginx\.ingress\.kubernetes\.io\/ssl-redirect: "true"/);
   assert.match(output, /nginx\.ingress\.kubernetes\.io\/force-ssl-redirect: "true"/);
-  assert.doesNotMatch(output, /nginx\.ingress\.kubernetes\.io\/hsts/,
+  assert.equal(output.includes("nginx.ingress.kubernetes.io/hsts"), false,
     "ingress-nginx exposes HSTS through its controller ConfigMap, not Ingress annotations");
 });

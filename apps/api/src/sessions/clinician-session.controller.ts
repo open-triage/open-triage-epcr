@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, ParseUUIDPipe, Post, Req, Res, UnauthorizedException } from "@nestjs/common";
 import type { AuthenticatedSession, ClinicianSession, EndClinicianSessionResponse, ReauthenticationResult } from "@open-triage/contracts";
-import { ClinicianSessionService } from "./clinician-session.service.js";
-import { validateChangePassword, validateCreateClinicianSession, validateReauthenticate } from "./clinician-session.validation.js";
+import { ClinicianSessionService, type CreatedSession } from "./clinician-session.service.js";
+import { validateCredentialRotation, validateCreateClinicianSession, validateReauthenticate } from "./clinician-session.validation.js";
 
 export const SESSION_COOKIE = "open_triage_session";
 type RequestLike = {
@@ -17,8 +17,8 @@ export function bearerToken(authorization: string | undefined, cookie?: string):
     try { return decodeURIComponent(encoded.slice(SESSION_COOKIE.length + 1)); }
     catch { throw new UnauthorizedException("A clinician session is required"); }
   }
-  const match = authorization?.match(/^Bearer\s+(.+)$/i);
-  if (!match?.[1]) throw new UnauthorizedException("A clinician session is required");
+  const match = typeof authorization === "string" && /^Bearer[ \t]+(\S+)$/i.exec(authorization);
+  if (!match || !match[1]) throw new UnauthorizedException("A clinician session is required");
   return match[1];
 }
 
@@ -35,6 +35,12 @@ export function cookieOptions(expiresAt?: string): Record<string, unknown> {
   return { httpOnly: true, secure: true, sameSite: "strict", path: "/api", ...(expiresAt ? { expires: new Date(expiresAt) } : {}) };
 }
 
+/** Never expose the bearer token in the response body. */
+export function setSessionCookie(response: Pick<SessionCookieResponse, "cookie">, created: CreatedSession): AuthenticatedSession {
+  response.cookie(SESSION_COOKIE, created.sessionToken, cookieOptions(created.session.expiresAt));
+  return created.session;
+}
+
 export function clearSessionCookie(response: Pick<SessionCookieResponse, "clearCookie">): void {
   response.clearCookie(SESSION_COOKIE, cookieOptions());
 }
@@ -44,12 +50,12 @@ export class ClinicianSessionController {
   constructor(private readonly sessions: ClinicianSessionService) {}
 
   @Post()
+  @Header("Cache-Control", "no-store, private")
   async create(@Req() request: RequestLike, @Body() body: unknown, @Res({ passthrough: true }) response: SessionCookieResponse,
     @Headers("user-agent") userAgent?: string): Promise<AuthenticatedSession> {
     const created = await this.sessions.create(validateCreateClinicianSession(body), undefined, userAgent,
       requestNetworkSource(request));
-    response.cookie(SESSION_COOKIE, created.sessionToken, cookieOptions(created.session.expiresAt));
-    return created.session;
+    return setSessionCookie(response, created);
   }
 
   @Get("current")
@@ -75,16 +81,16 @@ export class ClinicianSessionController {
   }
 
   @Post("password")
+  @Header("Cache-Control", "no-store, private")
   @HttpCode(200)
   async changePassword(
     @Req() request: RequestLike, @Body() body: unknown,
     @Res({ passthrough: true }) response: SessionCookieResponse,
     @Headers("authorization") authorization?: string
   ): Promise<AuthenticatedSession> {
-    const created = await this.sessions.changePassword(sessionToken(request, authorization), validateChangePassword(body),
+    const created = await this.sessions.rotateLocalCredential(sessionToken(request, authorization), validateCredentialRotation(body),
       undefined, request.headers["user-agent"], requestNetworkSource(request));
-    response.cookie(SESSION_COOKIE, created.sessionToken, cookieOptions(created.session.expiresAt));
-    return created.session;
+    return setSessionCookie(response, created);
   }
 
   // The common HTTP reauthentication endpoint is owned by AuthenticationModule,

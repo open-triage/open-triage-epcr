@@ -19,7 +19,7 @@ public class AgencyHandoffJourneyTest {
     private static final String FIELD="document.querySelector('[data-element-id=\"ePatient.03\"] input[type=\"text\"]')";
     private String evaluate(String script) throws Exception {
         var value=new AtomicReference<String>();var done=new CountDownLatch(1);
-        activity.onActivity(screen->screen.getBridge().getWebView().evaluateJavascript(script,result->{value.set(result);done.countDown();}));
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(script,result->{value.set(result);done.countDown();}));
         assertTrue("Bundled WebView must answer",done.await(15,TimeUnit.SECONDS));return value.get();
     }
     private void waitFor(String expression) throws Exception {
@@ -95,12 +95,12 @@ public class AgencyHandoffJourneyTest {
         String script="(()=>{const old="+oldPublic+",expectedUser="+JSONObject.quote(currentUser)+",expectedContext="+JSONObject.quote(expectedContext)+";localStorage.setItem('open-triage.clinician-session.v1',JSON.stringify(old));localStorage.removeItem('open-triage.installation-session-candidate.v1');const initial=JSON.parse(localStorage.getItem('open-triage.clinician-session.v1'));const p=window.__staleNativeProbe={initialWasA:initial.user.id===old.user.id,initialWasB:initial.user.id===expectedUser,candidatePresent:!!localStorage.getItem('open-triage.installation-session-candidate.v1'),nativeCalled:false,nativeResult:'unseen',contextMatches:false,hooked:false};const cap=window.Capacitor,send=cap?.nativePromise;if(typeof send==='function'){p.hooked=true;cap.nativePromise=function(plugin,method,options){const reply=send.apply(this,arguments);if(plugin==='OpenTriageConnection'&&method==='resumePersonalSession'){p.nativeCalled=true;p.contextMatches=options?.connectionContext===expectedContext;void reply.then(value=>{p.nativeResult=value.session?.user?.id===expectedUser?'current-B':value.unavailable?'unavailable':'empty'},()=>{p.nativeResult='rejected'});}return reply;};}})();";
         final Object[] handler={null};final boolean[] supported={false};
         try{
-            activity.onActivity(screen->{try{
+            AndroidWebView.onView(activity, view -> {try{
                 supported[0]=(Boolean)Class.forName("androidx.webkit.WebViewFeature").getMethod("isFeatureSupported",String.class).invoke(null,"DOCUMENT_START_SCRIPT");
-                if(supported[0])handler[0]=Class.forName("androidx.webkit.WebViewCompat").getMethod("addDocumentStartJavaScript",android.webkit.WebView.class,String.class,java.util.Set.class).invoke(null,screen.getBridge().getWebView(),script,java.util.Collections.singleton("https://localhost"));
+                if(supported[0])handler[0]=Class.forName("androidx.webkit.WebViewCompat").getMethod("addDocumentStartJavaScript",android.webkit.WebView.class,String.class,java.util.Set.class).invoke(null,view,script,java.util.Collections.singleton("https://localhost"));
             }catch(Exception error){throw new IllegalStateException("Document-start test setup failed",error);}});
             if(!supported[0]){evaluate("localStorage.setItem('open-triage.clinician-session.v1',"+JSONObject.quote(oldPublic.toString())+");localStorage.removeItem('open-triage.installation-session-candidate.v1')");assertEquals(JSONObject.quote(oldPublic.getJSONObject("user").getString("id")),evaluate(session()+".user.id"));}
-            activity.onActivity(screen->screen.getBridge().getWebView().reload());
+            AndroidWebView.onView(activity, view -> view.reload());
             waitFor("performance.timeOrigin!=="+time+" && document.querySelector('.session-identity') && "+session()+"?.user?.id==="+JSONObject.quote(currentUser));
             if(supported[0]){
                 assertEquals("true",evaluate("window.__staleNativeProbe?.initialWasA && !window.__staleNativeProbe.initialWasB && !window.__staleNativeProbe.candidatePresent && window.__staleNativeProbe.hooked && window.__staleNativeProbe.nativeCalled && window.__staleNativeProbe.contextMatches && window.__staleNativeProbe.nativeResult==='current-B'"));

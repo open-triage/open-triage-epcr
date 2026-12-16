@@ -156,7 +156,7 @@ isolatedIntegrationTest("portable role packages round-trip atomically with immed
     displayName: "Portable Owner", clinician: false, temporaryPassword: "Temporary!Portable-Owner-253",
     operator: { operatorId: "integration-portable-owner", osAccount: "test", host: "localhost" } });
   const temporary = await sessions.create({ username: owner.username, password: "Temporary!Portable-Owner-253" });
-  const active = await sessions.changePassword(temporary.sessionToken, {
+  const active = await sessions.rotateLocalCredential(temporary.sessionToken, {
     currentPassword: "Temporary!Portable-Owner-253", newPassword: "Permanent!Portable-Owner-253",
     csrfToken: temporary.session.csrfToken
   });
@@ -215,7 +215,7 @@ isolatedIntegrationTest("provisioned local accounts require password replacement
     operator: { operatorId: "integration-owner-bootstrap", osAccount: "test", host: "localhost" }
   });
   const ownerTemporary = await sessions.create({ username: installationOwner.username, password: "Temporary!Password-253" });
-  const ownerSession = await sessions.changePassword(ownerTemporary.sessionToken, {
+  const ownerSession = await sessions.rotateLocalCredential(ownerTemporary.sessionToken, {
     currentPassword: "Temporary!Password-253", newPassword: "Permanent!Owner-Password-253",
     csrfToken: ownerTemporary.session.csrfToken
   });
@@ -252,7 +252,7 @@ isolatedIntegrationTest("provisioned local accounts require password replacement
   assert.ok(limited.session.capabilities.includes("admin-dashboard:read"));
   await assert.rejects(sessions.get(limited.sessionToken), /password change is required/i);
 
-  const active = await sessions.changePassword(limited.sessionToken, {
+  const active = await sessions.rotateLocalCredential(limited.sessionToken, {
     currentPassword: "Temporary!Password-253", newPassword: "Permanent!Password-253",
     csrfToken: limited.session.csrfToken
   });
@@ -333,7 +333,7 @@ isolatedIntegrationTest("session administration identifies current devices, cont
     displayName: "Agency session administrator", role: "administrator", temporaryPassword: "Temporary!Owner-Password-253" });
   const ownerTemporary = await sessions.create({ username: owner.username, password: "Temporary!Owner-Password-253" },
     new Date(), "Mozilla/5.0 (Windows NT 10.0) Chrome/142.0.1.9");
-  const ownerSession = await sessions.changePassword(ownerTemporary.sessionToken, {
+  const ownerSession = await sessions.rotateLocalCredential(ownerTemporary.sessionToken, {
     currentPassword: "Temporary!Owner-Password-253", newPassword: "Permanent!Owner-Password-253",
     csrfToken: ownerTemporary.session.csrfToken
   }, new Date(), "Mozilla/5.0 (Windows NT 10.0) Chrome/142.0.1.9");
@@ -354,7 +354,7 @@ isolatedIntegrationTest("session administration identifies current devices, cont
   });
   const targetTemporary = await sessions.create({ username: target.username, password: "Temporary!Medic-Password-253" },
     new Date(), "Mozilla/5.0 (X11; Linux x86_64) Firefox/145.0");
-  const firstTargetSession = await sessions.changePassword(targetTemporary.sessionToken, {
+  const firstTargetSession = await sessions.rotateLocalCredential(targetTemporary.sessionToken, {
     currentPassword: "Temporary!Medic-Password-253", newPassword: "Permanent!Medic-Password-253",
     csrfToken: targetTemporary.session.csrfToken
   }, new Date(), "Mozilla/5.0 (X11; Linux x86_64) Firefox/145.0");
@@ -403,7 +403,7 @@ isolatedIntegrationTest("user lifecycle is atomic, permanently reserves names, r
     displayName: "Lifecycle Owner", clinician: false, temporaryPassword: "Temporary!Owner-Lifecycle-253",
     operator: { operatorId: "integration-lifecycle-owner", osAccount: "test", host: "localhost" } });
   const ownerTemporary = await ownerSessions.create({ username: owner.username, password: "Temporary!Owner-Lifecycle-253" });
-  const ownerSession = await ownerSessions.changePassword(ownerTemporary.sessionToken, {
+  const ownerSession = await ownerSessions.rotateLocalCredential(ownerTemporary.sessionToken, {
     currentPassword: "Temporary!Owner-Lifecycle-253", newPassword: "Permanent!Owner-Lifecycle-253",
     csrfToken: ownerTemporary.session.csrfToken
   });
@@ -419,7 +419,7 @@ isolatedIntegrationTest("user lifecycle is atomic, permanently reserves names, r
   });
   const targetSessions = new ClinicianSessionService(firstDatabase);
   const targetTemporary = await targetSessions.create({ username: originalUsername, password: "Temporary!Lifecycle-User-253" });
-  const targetActive = await targetSessions.changePassword(targetTemporary.sessionToken, {
+  const targetActive = await targetSessions.rotateLocalCredential(targetTemporary.sessionToken, {
     currentPassword: "Temporary!Lifecycle-User-253", newPassword: "Permanent!Lifecycle-User-253",
     csrfToken: targetTemporary.session.csrfToken
   });
@@ -551,13 +551,13 @@ isolatedIntegrationTest("ownership moves only after an eligible nominee independ
   const nominee = await accounts.provision({ organizationId, username: `nominee.${randomUUID()}`,
     displayName: "Transfer Nominee", role: "administrator", temporaryPassword: "Temporary!Nominee-Transfer-253" });
   const ownerTemporary = await sessions.create({ username: owner.username, password: "Temporary!Owner-Transfer-253" });
-  const ownerSession = await sessions.changePassword(ownerTemporary.sessionToken, {
+  const ownerSession = await sessions.rotateLocalCredential(ownerTemporary.sessionToken, {
     currentPassword: "Temporary!Owner-Transfer-253", newPassword: "Permanent!Owner-Transfer-253",
     csrfToken: ownerTemporary.session.csrfToken
   });
   await sessions.switchAgency(ownerSession.sessionToken, organizationId);
   const nomineeTemporary = await sessions.create({ username: nominee.username, password: "Temporary!Nominee-Transfer-253" });
-  const nomineeSession = await sessions.changePassword(nomineeTemporary.sessionToken, {
+  const nomineeSession = await sessions.rotateLocalCredential(nomineeTemporary.sessionToken, {
     currentPassword: "Temporary!Nominee-Transfer-253", newPassword: "Permanent!Nominee-Transfer-253",
     csrfToken: nomineeTemporary.session.csrfToken
   });
@@ -599,7 +599,7 @@ isolatedIntegrationTest("authorized Admin context resolves only the session orga
     operator: { operatorId: "integration-owner-bootstrap", osAccount: "test", host: "localhost" }
   });
   const temporary = await sessions.create({ username: owner.username, password: "Temporary!Password-254" });
-  const active = await sessions.changePassword(temporary.sessionToken, {
+  const active = await sessions.rotateLocalCredential(temporary.sessionToken, {
     currentPassword: "Temporary!Password-254", newPassword: "Permanent!Password-254",
     csrfToken: temporary.session.csrfToken
   });

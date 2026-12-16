@@ -28,7 +28,7 @@ public class TlsRotationJourneyTest {
     }
     private String evaluate(String expression) throws Exception {
         var result=new AtomicReference<String>();var done=new CountDownLatch(1);
-        activity.onActivity(screen->screen.getBridge().getWebView().evaluateJavascript(expression,value->{result.set(value);done.countDown();}));
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(expression,value->{result.set(value);done.countDown();}));
         assertTrue("WebView evaluation completed",done.await(15,TimeUnit.SECONDS));return result.get();
     }
     private void waitFor(String expression) throws Exception {

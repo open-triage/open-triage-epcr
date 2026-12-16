@@ -20,7 +20,7 @@ test('complete EPS projections preserve fictional patients, all resources and al
 test('narrative is inert readable text and unknown references remain visible without fetching',()=>{
  assert.equal(narrativeText('<div>One &amp; two<br/><img src="https://bad" onerror="bad()">Three<script>bad()</script></div>'),'One & two\nThree');
  const bundle=structuredClone(fixtures[0]);bundle.entry[0].resource.section[0].entry=[{reference:'https://example.invalid/private'}];
- const parsed=parsePatientSummary(bundle);assert.ok(parsed.summary.findings.includes('https://example.invalid/private'));
+ const parsed=parsePatientSummary(bundle);assert.ok(parsed.summary.findings.some(reference=>reference==='https://example.invalid/private'));
  assert.ok(parsed.summary.sections.flatMap(s=>s.rows).some(r=>r.path.endsWith('.div')&&!r.value.includes('<div')));
 });
 test('malformed, ambiguous subjects and duplicate references fail closed',()=>{
@@ -193,4 +193,13 @@ test('source URLs cannot override a conflicting clinical label and aliases use t
   condition.resource.text={div:`<table><tr>${first}</tr><tr><th>Condition</th><td>Alternative diagnosis</td></tr></table>`};
   assert.equal(parsePatientSummary(bundle).summary.clinicalSections[0].tables[0].rows[0].identity,undefined);
  }
+});
+
+test('patient narratives ignore hidden markup and preserve literal text and image descriptions', async () => {
+ const {narrativeTables}=await import('@open-triage/contracts');
+ const markup='<div>Safe<!-- <table><tr><th>comment</th></tr></table> --><script>hidden</script ><style>hidden</style ><img alt="A &amp; B" src="x"><p>&lt;script&gt;</p></div>';
+ assert.equal(narrativeText(markup),'Safe A & B <script>');
+ assert.deepEqual(narrativeTables(markup),{tables:[],prose:'Safe A & B <script>'});
+ assert.equal(narrativeText('Visible<!--'.padEnd(50000,'<!--')), 'Visible');
+ assert.throws(()=>narrativeText('<div>'.repeat(150)), /eps.malformed/);
 });

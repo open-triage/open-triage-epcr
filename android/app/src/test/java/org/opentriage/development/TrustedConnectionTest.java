@@ -17,6 +17,14 @@ public class TrustedConnectionTest {
     private JSONObject artifact() throws Exception {
         return new JSONObject().put("version", 1).put("origin", "https://localhost").put("caPem", "").put("token", "a".repeat(43)).put("expiresAt", Instant.now().plusSeconds(250).toString());
     }
+    @Test public void malformedPemChainsAreRejectedBeforeCertificateParsing() {
+        String start = "-----BEGIN CERTIFICATE-----", end = "-----END CERTIFICATE-----";
+        for (String invalid : new String[]{start + " ".repeat(40000), (start + "  " + end).repeat(500),
+                (start + " YQ== " + end).repeat(17), start + " YQ== " + end + "junk"}) {
+            assertThrows(IllegalArgumentException.class, () -> new TrustedConnection("https://localhost", invalid));
+        }
+    }
+
     @Test public void installationOnlyPreservesTrustAndRegistrationExpiryWithoutMutatingTheOriginalLogin() throws Exception {
         long now=System.currentTimeMillis(),expires=now+60000;
         JSONObject saved=new TrustedConnection("https://localhost",ca()).saved().put("cookies",new org.json.JSONArray()

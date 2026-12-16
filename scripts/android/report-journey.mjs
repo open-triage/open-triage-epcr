@@ -3,7 +3,9 @@ import {observeNativePdfCalls} from './pdf-native-observer.mjs';
 import {decodeUpgradePreparationReceipt} from './upgrade-policy-fixture.mjs';
 import { captureAndroidFailure } from './diagnostics.mjs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import pg from 'pg';
 import { seedReportFixture } from './report-fixture.mjs';
@@ -190,15 +192,16 @@ export async function runReportRecoveryJourney({ root, fixture, adb, serial, run
       .then(result => result.rows, () => []);
     console.log('Synthetic recovery database diagnostics', JSON.stringify(diagnostics));
     if (process.env.ANDROID_RECOVERY_DEBUG_PAUSE === '1') {
-      const debugFile = '/tmp/android-003-recovery-debug.json', releaseFile = '/tmp/android-003-recovery-debug.release';
-      await rm(releaseFile, { force: true });
-      await writeFile(debugFile, JSON.stringify({ databaseUrl: fixture.databaseUrl, assignmentId: report.assignmentId, reportId: diagnostics[0]?.id }));
-      console.log('Synthetic recovery fixtures held for up to 180 seconds; inspect /tmp/android-003-recovery-debug.json and create /tmp/android-003-recovery-debug.release to finish cleanup.');
-      for (let attempt = 0; attempt < 180; attempt++) {
-        try { await readFile(releaseFile); break; } catch { /* Wait only for the local diagnostic release file. */ }
-        await new Promise(resolve => setTimeout(resolve, 1000));
-      }
-      await rm(debugFile, { force: true }); await rm(releaseFile, { force: true });
+      const directory = await mkdtemp(join(tmpdir(), 'android-recovery-'));
+      const debugFile = join(directory, 'debug.json'), releaseFile = join(directory, 'release');
+      try {
+        await writeFile(debugFile, JSON.stringify({ databaseUrl: fixture.databaseUrl, assignmentId: report.assignmentId, reportId: diagnostics[0]?.id }), {flag:'wx', mode:0o600});
+        console.log('Synthetic recovery fixtures held for up to 180 seconds. Inspect', debugFile, 'and create', releaseFile, 'to finish cleanup.');
+        for (let attempt = 0; attempt < 180; attempt++) {
+          try { await readFile(releaseFile); break; } catch { /* Wait for the local diagnostic release file. */ }
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+      } finally { await rm(directory, { recursive:true, force:true }); }
     }
     throw error;
   } finally {

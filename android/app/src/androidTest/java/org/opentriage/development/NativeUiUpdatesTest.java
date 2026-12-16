@@ -16,7 +16,7 @@ import javax.net.ssl.*;
 public class NativeUiUpdatesTest {
     private String evaluate(ActivityScenario<MainActivity> activity, String script) throws Exception {
         var result = new AtomicReference<String>(); var done = new CountDownLatch(1);
-        activity.onActivity(screen -> screen.getBridge().getWebView().evaluateJavascript(script, value -> { result.set(value); done.countDown(); }));
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(script, value -> { result.set(value); done.countDown(); }));
         assertTrue(done.await(10, TimeUnit.SECONDS)); return result.get();
     }
     private void waitFor(ActivityScenario<MainActivity> activity, String condition) throws Exception {
@@ -105,7 +105,7 @@ public class NativeUiUpdatesTest {
             waitForCachedUi(activity, 2);
             running.set(false); server.close();
             String beforeReload = evaluate(activity, "performance.timeOrigin");
-            activity.onActivity(screen -> screen.getBridge().getWebView().reload());
+            AndroidWebView.onView(activity, view -> view.reload());
             waitFor(activity, "performance.timeOrigin!==" + beforeReload + " && document.body.innerText.includes('Hosted UI 2') && document.body.dataset.nativeVersion===" + installedVersion + "");
             assertEquals("true", evaluate(activity, "location.origin==='https://localhost' && localStorage.getItem('ui-update-device-proof')==='preserved'"));
             assertFalse("Public UI transport must not send native cookies", leaked.get());

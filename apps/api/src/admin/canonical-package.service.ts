@@ -1,6 +1,5 @@
 import { readValidationDefinition, serializeValidationDefinition } from "@open-triage/contracts";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Injectable, ConflictException, UnprocessableEntityException, ServiceUnavailableException } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
@@ -10,7 +9,7 @@ import { ClinicianSessionService } from "../sessions/clinician-session.service.j
 import { CatalogAuthoringService } from "./catalog-authoring.service.js";
 import { FormAuthoringService } from "./form-authoring.service.js";
 import { ValidationAuthoringService } from "./validation-authoring.service.js";
-import { catalogFingerprint, contentDigest, localDefinitionsRoot, discoverPackages, makePackage, parsePackage, writePackage, type DefinitionKind } from "./canonical-package.js";
+import { catalogFingerprint, contentDigest, localDefinitionsRoot, readDefinition, discoverPackages, makePackage, parsePackage, writePackage, type DefinitionKind } from "./canonical-package.js";
 
 @Injectable()
 export class CanonicalPackageService {
@@ -59,12 +58,12 @@ export class CanonicalPackageService {
 
   private async baseBundle(input: unknown) {
     const raw = input as Record<string, unknown> | undefined;
-    if (!raw || raw.schemaVersion !== "1.0.0" || typeof raw.release !== "string" || !/^[0-9.]+$/.test(raw.release))
+    const { baseCatalogRelease, prepareBaseCatalog } = await import("../../../../packages/database/scripts/lib/base-catalog.mjs");
+    if (!raw || raw.schemaVersion !== "1.0.0" || raw.release !== baseCatalogRelease)
       throw new UnprocessableEntityException("Unsupported base catalog format");
-    const catalogText = await readFile(path.join(localDefinitionsRoot(), "catalog", `catalog_nemsis-${raw.release}.json`), "utf8");
+    const catalogText = await readDefinition(path.join(localDefinitionsRoot(), "catalog", `catalog_nemsis-${baseCatalogRelease}.json`));
     if (contentDigest(raw) !== contentDigest(JSON.parse(catalogText)))
       throw new UnprocessableEntityException("Base catalog differs from the supported definition file");
-    const { prepareBaseCatalog } = await import("../../../../packages/database/scripts/lib/base-catalog.mjs");
     return prepareBaseCatalog(catalogText, path.join(localDefinitionsRoot(), "localization", "localization_sv.json"));
   }
 

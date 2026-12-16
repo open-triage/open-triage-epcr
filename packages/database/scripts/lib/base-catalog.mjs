@@ -1,28 +1,19 @@
+import { v5 as uuidV5 } from "uuid";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { catalogArtifactSha256 } from "../catalog-artifact-sha256.mjs";
 import { readCatalogLocalizationSeed } from "./catalog-localization.mjs";
 
-function uuidToBytes(uuid) {
-  return Buffer.from(uuid.replaceAll("-", ""), "hex");
-}
-
-function uuidV5(namespace, name) {
-  const digest = createHash("sha1").update(uuidToBytes(namespace)).update(name).digest();
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = digest.subarray(0, 16).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
+export const baseCatalogRelease = "3.5.1";
 
 /** Prepare a supported base file without reading or changing a database. */
 export async function prepareBaseCatalog(catalogText, localizationPath) {
   const catalog = JSON.parse(catalogText);
   if (catalog.schemaVersion !== "1.0.0" || catalog.catalog !== "nemsis-ems-data-model" ||
-      catalog.release !== "3.5.1" || catalog.dataset !== "EMSDataSet") {
+      catalog.release !== baseCatalogRelease || catalog.dataset !== "EMSDataSet") {
     throw new Error("Unsupported base catalog format or clinical data-model release");
   }
-  const mapping = JSON.parse(await readFile(new URL(`../../generated/nemsis-${catalog.release}-analytics-mapping.json`, import.meta.url), "utf8"));
+  const mapping = JSON.parse(await readFile(new URL(`../../generated/nemsis-${baseCatalogRelease}-analytics-mapping.json`, import.meta.url), "utf8"));
   const catalogSourceSha256 = catalogArtifactSha256(catalogText);
   if (mapping.catalogArtifactSha256 !== catalogSourceSha256 || mapping.catalogVersion !== catalog.release) {
     throw new Error("The base catalog does not match its generated database mapping");
@@ -33,7 +24,7 @@ export async function prepareBaseCatalog(catalogText, localizationPath) {
   const mappedByElement = new Map(mapping.elements.map((item) => [item.elementId, item]));
   const elementRows = catalog.elements.map((element) => ({ ...element,
     applicationId: mappedByElement.get(element.id)?.applicationId ??
-      uuidV5(mapping.applicationIdentityNamespace, `NEMSIS:${element.id}`) }));
+      uuidV5(`NEMSIS:${element.id}`, mapping.applicationIdentityNamespace) }));
   return { catalog, mapping, elementRows, catalogSourceSha256, localization,
     artifactSha256: createHash("sha256").update(`${catalogSourceSha256}:${localization.seedSha256}`).digest("hex") };
 }

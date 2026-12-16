@@ -53,6 +53,7 @@ export function ServiceWorkerRegistration() {
       if (canApplyUiUpdate()) navigator.serviceWorker.controller?.postMessage({ type: "UI_UPDATE_IDLE" });
     };
     const status = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
       if (event.data?.type === "UI_UPDATE_STATUS") event.ports[0]?.postMessage({ blocked: !canApplyUiUpdate() });
     };
     const visible = () => { idle(); void check(); };

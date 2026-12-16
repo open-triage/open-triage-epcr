@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { v5 as uuidV5 } from "uuid";
 import { readFileSync, writeFileSync } from "node:fs";
 import xmlbuilder from "xmlbuilder";
 import {
@@ -17,12 +17,7 @@ const required = [1, 1], optional = [0, 1], repeating = [0, null], oneOrMore = [
 
 // UUIDv5 in the RFC 9562 URL namespace, stable across builds of the same release.
 function templateUid() {
-  const namespace = Buffer.from("6ba7b8119dad11d180b400c04fd430c8", "hex");
-  const url = `https://opentriage.org/openehr/templates/${west.key}/${west.version}`;
-  const bytes = createHash("sha1").update(namespace).update(url).digest().subarray(0, 16);
-  bytes[6] = (bytes[6] & 0x0f) | 0x50;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  return bytes.toString("hex").replace(/^(........)(....)(....)(....)(............)$/, "$1-$2-$3-$4-$5");
+  return uuidV5(`https://opentriage.org/openehr/templates/${west.key}/${west.version}`, uuidV5.URL);
 }
 
 function interval([lower, upper]) {

@@ -63,10 +63,10 @@ test('reassignment retains pending ciphertext, locks stale tabs, and allows orig
 for(const operation of ['login','password','restart'] as const)test(`delayed ${operation} response cannot restore cached clinician evidence after completed reassignment`,async({context,page})=>{
  const compiled=await build({bundle:true,write:false,format:'iife',platform:'browser',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:path.resolve(__dirname,'..'),loader:'ts',contents:`
  import{transitionInstallation}from './app/installation-transition';
- import{createClinicianSession,changeClinicianPassword,authenticateRestartedClinicianSession,storeClinicianSession}from './app/clinician-session';
+ import{createClinicianSession,rotateClinicianCredential,authenticateRestartedClinicianSession,storeClinicianSession}from './app/clinician-session';
  const stored={csrfToken:'old-csrf',user:{id:'old-user'},organization:{id:'old-agency'},expiresAt:'2099-01-01T00:00:00Z'} as any;
  Object.assign(window,{move:()=>transitionInstallation(async()=>{}),authenticate:async(operation:string)=>{
- const result=operation==='login'?await createClinicianSession({username:'person',password:'password'}):operation==='password'?await changeClinicianPassword('old','new','old-csrf'):await authenticateRestartedClinicianSession(stored);
+ const result=operation==='login'?await createClinicianSession({username:'person',password:'password'}):operation==='password'?await rotateClinicianCredential('old','new','old-csrf'):await authenticateRestartedClinicianSession(stored);
  if(result)storeClinicianSession(localStorage,result);return result;
  }});`}});
  await context.route('**/__generation-script',route=>route.fulfill({contentType:'text/javascript',body:compiled.outputFiles[0]!.text}));

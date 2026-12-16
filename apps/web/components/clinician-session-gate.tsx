@@ -15,17 +15,17 @@ import type { AssignedCall, ClinicianSession, AuthenticatedSession, PublicInstal
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   clearClinicianSession,
-  changeClinicianPassword,
+  rotateClinicianCredential,
   createClinicianSession,
   endClinicianSession,
   authenticateRestartedClinicianSession,
   NativePersonalSessionSettlementError,
-  resumeInterruptedNativeClinicianSession,
+  resumeClinicianSession,
   loadClinicianSession,
   storeClinicianSession,
   sessionRequestToken
 } from "../app/clinician-session";
-import { beginPersonalClinicianSession,completePersonalClinicianSession,organizationLoginAvailable,PersonalAuthenticationRedirect } from "../app/clinician-session";
+import { beginPersonalClinicianSession,organizationLoginAvailable,PersonalAuthenticationRedirect } from "../app/clinician-session";
 import { LanguageSelector } from "./language-selector";
 import { PairedUnit } from "./paired-unit";
 import { AssignedCalls } from "./assigned-calls";
@@ -276,7 +276,7 @@ export function ClinicianSessionGate({ children }: {
         const personalResult=new URLSearchParams(window.location.search).get("authentication");
         const [loaded, assessed,organizationAuthentication] = await Promise.all([
           loadInstallationConfiguration(),
-          handoff&&'session' in handoff?handoff.session:personalResult==='completed'?completePersonalClinicianSession():serverRestart ? authenticateRestartedClinicianSession(loadedSession!) : isAndroidRuntime()?resumeInterruptedNativeClinicianSession():loadedSession,
+          handoff && 'session' in handoff ? handoff.session : resumeClinicianSession(loadedSession),
           organizationLoginAvailable().catch(()=>false),
         ]);
         if (!current) return;
@@ -287,8 +287,7 @@ export function ClinicianSessionGate({ children }: {
         setOrganizationLogin(organizationAuthentication);
         if(personalResult){
           window.history.replaceState(null,"",window.location.pathname);
-          if(personalResult==='completed'&&authenticated)storeClinicianSession(window.localStorage,authenticated);
-          else setMessage(resolveMessage(loaded.settings.language,personalResult==='pending'?"login.organizationPending":personalResult==='denied'?"login.organizationDenied":"login.organizationFailed"));
+          if(personalResult!=='completed'||authenticated?.authenticationSource!=='oidc')setMessage(resolveMessage(loaded.settings.language,personalResult==='pending'?"login.organizationPending":personalResult==='denied'?"login.organizationDenied":"login.organizationFailed"));
         }
         setSession(authenticated);
         setPresentationMode(loadPresentationMode(window.localStorage, authenticated?.capabilities));
@@ -450,7 +449,7 @@ export function ClinicianSessionGate({ children }: {
       return;
     }
     try {
-      const changed = await changeClinicianPassword(
+      const changed = await rotateClinicianCredential(
         String(form.get("currentPassword") ?? ""), next, sessionRequestToken(authenticatedSession)
       );
       storeClinicianSession(window.localStorage, changed);

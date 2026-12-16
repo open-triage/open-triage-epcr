@@ -1,3 +1,4 @@
+import { setBrowserFixture } from './fixtures/browser-fixture.mjs';
 import assert from 'node:assert/strict';
 import {agencyRetainedSnapshotSql} from '../../../scripts/android/agency-return-evidence.mjs';
 import test from 'node:test';
@@ -119,10 +120,10 @@ integration('only agency-less installation superusers transfer sessions through 
    const port=proxy.address().port;process.env.WEB_ORIGIN=`http://localhost:${port}`;
    const browserSource=`http://${new URL(sourceOrigin).hostname}:${port}`,browserTarget=`http://${new URL(targetOrigin).hostname}:${port}`;
    const browserSession=await at(browserSource,()=>sessions.create({username:name+user.slice(0,8),password}));
-   script=(await build({bundle:true,write:false,format:'iife',platform:'browser',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:fileURLToPath(new URL('../../web',import.meta.url)),loader:'ts',contents:`import {startAgencyHandoff,resumeAgencyHandoff} from './app/agency-handoff';async function boot(){const result=await resumeAgencyHandoff();if(result&&'redirecting'in result)return;document.getElementById('result').textContent=result?'Handoff complete':'Ready';document.getElementById('switch').onclick=()=>startAgencyHandoff(${JSON.stringify(target)},${JSON.stringify(browserSession.session.csrfToken)}).catch(e=>document.getElementById('result').textContent=e.message);}boot().catch(e=>document.getElementById('result').textContent=e.message);`}})).outputFiles[0].text;
+   script=(await build({bundle:true,write:false,format:'iife',platform:'browser',define:{'process.env':JSON.stringify({NEXT_PUBLIC_API_URL:'same-origin'})},stdin:{resolveDir:fileURLToPath(new URL('../../web',import.meta.url)),loader:'ts',contents:`import {startAgencyHandoff,resumeAgencyHandoff} from './app/agency-handoff';async function boot(){const result=await resumeAgencyHandoff();if(result&&'redirecting'in result)return;document.getElementById('result').textContent=result?'Handoff complete':'Ready';document.getElementById('switch').onclick=()=>startAgencyHandoff(window.fixtureData.target,window.fixtureData.csrfToken).catch(e=>document.getElementById('result').textContent=e.message);}boot().catch(e=>document.getElementById('result').textContent=e.message);`}})).outputFiles[0].text;
    browser=await chromium.launch();const context=await browser.newContext();
    await context.addCookies([{name:'open_triage_session',value:browserSession.sessionToken,domain:new URL(browserSource).hostname,path:'/api',httpOnly:true,secure:true,sameSite:'Strict'}]);
-   const page=await context.newPage();await page.goto(browserSource);await expect(page.locator('#result')).toHaveText('Ready');
+   const page=await context.newPage();await setBrowserFixture(page,browserSource,{target,csrfToken:browserSession.session.csrfToken});await page.goto(browserSource);await expect(page.locator('#result')).toHaveText('Ready');
    await page.evaluate(session=>localStorage.setItem('open-triage.clinician-session.v1',JSON.stringify(session)),browserSession.session);
    assert.equal((await query('select count(*)::int n from app_identity.user_role_assignment where user_id=$1',[user]))[0].n,0,'Installation handoff identity must not receive agency clinical roles');
    const deniedReport=await page.evaluate(async id=>{const result=await fetch('/api/reports/'+id);return{status:result.status,body:await result.json()};},otherReport);

@@ -24,7 +24,7 @@ public class ReportRecoveryJourneyTest {
     private static final String FIELD = "document.querySelector('[data-element-id=\"ePatient.03\"] input[type=\"text\"]')";
     private String evaluate(String script) throws Exception {
         AtomicReference<String> value = new AtomicReference<>(); CountDownLatch done = new CountDownLatch(1);
-        activity.onActivity(screen -> screen.getBridge().getWebView().evaluateJavascript(script, result -> { value.set(result); done.countDown(); }));
+        AndroidWebView.onView(activity, view -> view.evaluateJavascript(script, result -> { value.set(result); done.countDown(); }));
         assertTrue("WebView evaluation timed out", done.await(20, TimeUnit.SECONDS));
         return value.get();
     }
@@ -164,11 +164,11 @@ public class ReportRecoveryJourneyTest {
             waitFor("!document.querySelector('.active-report-notice')");
         }
         var ime = new java.util.concurrent.atomic.AtomicBoolean();
-        activity.onActivity(screen -> { var insets=screen.getBridge().getWebView().getRootWindowInsets();ime.set(insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime())); });
+        AndroidWebView.onView(activity, view -> { var insets=view.getRootWindowInsets();ime.set(insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime())); });
         if (ime.get()) {
             assertTrue("Dismiss the visible keyboard before touching a media control", device.pressBack());
             long deadline=System.currentTimeMillis()+5000;
-            do { Thread.sleep(100); activity.onActivity(screen -> { var insets=screen.getBridge().getWebView().getRootWindowInsets();ime.set(insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime())); }); } while(ime.get()&&System.currentTimeMillis()<deadline);
+            do { Thread.sleep(100); AndroidWebView.onView(activity, view -> { var insets=view.getRootWindowInsets();ime.set(insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime())); }); } while(ime.get()&&System.currentTimeMillis()<deadline);
             assertFalse("Keyboard must be gone before screen coordinate conversion",ime.get());
         }
         evaluate("window.__tapReady=false;(" + expression + ").scrollIntoView({block:'end',inline:'nearest',behavior:'instant'});requestAnimationFrame(()=>requestAnimationFrame(()=>window.__tapReady=true))");
@@ -176,7 +176,7 @@ public class ReportRecoveryJourneyTest {
         JSONObject rectangle = new JSONObject(evaluate("(()=>{const element=(" + expression + ");const rectangle=element.getBoundingClientRect();const x=rectangle.x+rectangle.width/2,y=rectangle.y+rectangle.height/2;const viewport=visualViewport;const hit=document.elementFromPoint(x,y);window.__lastTrustedTap={x,y,width:innerWidth,height:innerHeight,offsetX:viewport?.offsetLeft??0,offsetY:viewport?.offsetTop??0,viewportWidth:viewport?.width??innerWidth,hit:hit?.tagName,hitClass:hit?.className,targetHit:element===hit||element.contains(hit)};window.__trustedMediaClick=false;element.addEventListener('click',event=>{window.__trustedMediaClick=event.isTrusted},{once:true,capture:true});return{x:x-(viewport?.offsetLeft??0),y:y-(viewport?.offsetTop??0),width:viewport?.width??innerWidth}})()"));
         assertEquals("DOM hit testing must reach the selected media control: "+evaluate("JSON.stringify(window.__lastTrustedTap)"),"true",evaluate("window.__lastTrustedTap.targetHit"));
         int[] origin = new int[2]; var width = new java.util.concurrent.atomic.AtomicInteger();
-        activity.onActivity(screen -> { var web = screen.getBridge().getWebView(); web.getLocationOnScreen(origin); width.set(web.getWidth()); });
+        AndroidWebView.onView(activity, view -> { view.getLocationOnScreen(origin); width.set(view.getWidth()); });
         double scale = width.get() / rectangle.getDouble("width");
         assertTrue("Trusted input reaches the actual shared media control", device.click(
             origin[0] + (int)Math.round(rectangle.getDouble("x") * scale), origin[1] + (int)Math.round(rectangle.getDouble("y") * scale)));
@@ -207,7 +207,7 @@ public class ReportRecoveryJourneyTest {
             device.executeShellCommand("settings put system font_scale 1.5");
             long end = System.currentTimeMillis() + 20000;
             var zoom = new java.util.concurrent.atomic.AtomicInteger();
-            do { activity.onActivity(screen -> zoom.set(screen.getBridge().getWebView().getSettings().getTextZoom()));
+            do { AndroidWebView.onView(activity, view -> zoom.set(view.getSettings().getTextZoom()));
                 if (zoom.get() == 150) break; Thread.sleep(150);
             } while (System.currentTimeMillis() < end);
             assertEquals("System accessibility text size reaches the actual WebView", 150, zoom.get());
@@ -486,7 +486,7 @@ public class ReportRecoveryJourneyTest {
             } else {
                 String previousTimeOrigin = evaluate("performance.timeOrigin");
                 evaluate("window.__beforeUpgradeReload=true");
-                activity.onActivity(screen -> screen.getBridge().getWebView().reload());
+                AndroidWebView.onView(activity, view -> view.reload());
                 waitFor("window.__beforeUpgradeReload===undefined && performance.timeOrigin!==" + previousTimeOrigin);
                 assertFalse("Historical APK retains its original UI", evaluate("document.body.innerText").contains("SYNTHETIC-REMOTE-WEB-DEPLOYMENT"));
             }
@@ -659,7 +659,7 @@ public class ReportRecoveryJourneyTest {
         evaluate("window.__reviewNative=null;window.Capacitor.nativePromise('OpenTriageConnection','state',{}).then(state=>window.__reviewNative=state)");waitFor("Boolean(window.__reviewNative)");
         String nativeContext=(String)new org.json.JSONTokener(evaluate("window.__reviewNative.connectionContext")).nextValue();
         String beforeReview=evaluate("performance.timeOrigin");
-        activity.onActivity(screen->screen.getBridge().getWebView().loadUrl("https://localhost/review-call/?report="+reportId+"&dataset=synthetic&language=en"));
+        AndroidWebView.onView(activity, view -> view.loadUrl("https://localhost/review-call/?report="+reportId+"&dataset=synthetic&language=en"));
         waitFor("document.readyState==='complete' && performance.timeOrigin!=="+beforeReview+" && location.pathname==='/review-call/' && window.Capacitor?.getPlatform?.()==='android' && Boolean(window.Capacitor?.nativePromise)");
         evaluate("window.__reviewNative=null;window.Capacitor.nativePromise('OpenTriageConnection','state',{}).then(state=>window.__reviewNative=state)");waitFor("Boolean(window.__reviewNative)");
         assertEquals("Full Review navigation keeps the actual configured native installation","true",evaluate("window.__reviewNative.configured"));
@@ -703,14 +703,14 @@ public class ReportRecoveryJourneyTest {
         waitFor("window.__pdfDenied!==null");
         assertEquals("Current server scope denies the native signed PDF despite a valid login","404",evaluate("window.__pdfDenied.status"));
         assertEquals("Denied downloads never launch a native file viewer","false",evaluate("window.__pdfDenied.opened"));
-        activity.onActivity(screen->screen.getBridge().getWebView().loadUrl("https://localhost/review-call/?report="+args.getString("reportId")+"&dataset=synthetic&language=en"));
+        AndroidWebView.onView(activity, view -> view.loadUrl("https://localhost/review-call/?report="+args.getString("reportId")+"&dataset=synthetic&language=en"));
         waitFor("document.body.innerText.includes('This signed report is unavailable in your Review scope.')");
         assertEquals("Denied Review has no PDF action","false",evaluate("Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Inspect signed PDF')"));
     }
     private void remotePdf() throws Exception {
         var args=InstrumentationRegistry.getArguments();String reportId=args.getString("reportId");
         waitFor("document.querySelector('.session-identity')");
-        activity.onActivity(screen->screen.getBridge().getWebView().loadUrl("https://localhost/review-call/?report="+reportId+"&dataset=synthetic&language=en"));
+        AndroidWebView.onView(activity, view -> view.loadUrl("https://localhost/review-call/?report="+reportId+"&dataset=synthetic&language=en"));
         waitFor("Array.from(document.querySelectorAll('button')).some(button=>button.textContent==='Inspect signed PDF')");click("Inspect signed PDF");
         var device=androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         var page=androidx.test.uiautomator.By.desc(java.util.regex.Pattern.compile("Page 1 of [1-9][0-9]*"));

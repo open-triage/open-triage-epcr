@@ -1,13 +1,14 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Injectable } from "@nestjs/common";
 import type { ReportAudioSourceContentType } from "@open-triage/contracts";
-import { REPORT_AUDIO_MAX_DURATION_MILLISECONDS, ReportAudioValidationError } from "./report-audio.validation.js";
+import { REPORT_AUDIO_MAX_DURATION_MILLISECONDS, REPORT_AUDIO_MAX_SOURCE_BYTES, ReportAudioValidationError } from "./report-audio.validation.js";
 
 const run = promisify(execFile);
+const inputOptions = ["-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg"] as const;
 const extensions: Record<ReportAudioSourceContentType, string> = {
   "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a",
 };
@@ -19,24 +20,29 @@ export type NormalizedAudio = { bytes: Buffer; durationMilliseconds: number };
 @Injectable()
 export class ReportAudioNormalizer {
   async normalize(source: Buffer, sourceContentType: ReportAudioSourceContentType): Promise<NormalizedAudio> {
+    if (!Object.hasOwn(extensions, sourceContentType) || !source.length || source.length > REPORT_AUDIO_MAX_SOURCE_BYTES)
+      throw new ReportAudioValidationError(["invalid source recording"]);
     const directory = await mkdtemp(join(tmpdir(), "open-triage-audio-"));
     const input = join(directory, `source.${extensions[sourceContentType]}`);
     const output = join(directory, "canonical.m4a");
     try {
-      await writeFile(input, source, { mode: 0o600, flag: "wx" });
+      // MP4 probing needs seekable input. Only allow the supported media
+      // demuxers, never playlists or other formats that open secondary files.
+      const file = await open(input, "wx", 0o600);
+      try { await file.writeFile(source); } finally { await file.close(); }
       const sourceProbe = await this.probe(input);
       const declaredDuration = Number(sourceProbe.format?.duration);
       // Live MediaRecorder WebM time slices need not carry container duration.
       // Decode a bounded interval rather than rejecting valid captured speech.
       if (Number.isFinite(declaredDuration) && declaredDuration > 0) this.assertDuration(sourceProbe, "source recording");
       else this.assertMilliseconds(await this.decodedDuration(input), "source recording");
-      await this.ffmpeg(["-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe", "-i", input, "-map_metadata", "-1", "-map_chapters", "-1",
+      await this.ffmpeg(["-v", "error", "-nostdin", ...inputOptions, "-i", input, "-map_metadata", "-1", "-map_chapters", "-1",
         "-vn", "-t", String((REPORT_AUDIO_MAX_DURATION_MILLISECONDS + 1000) / 1000),
         "-ac", "1", "-ar", "48000", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-f", "mp4", output]);
       const canonicalProbe = await this.probe(output);
       const durationMilliseconds = this.assertCanonical(canonicalProbe);
       // A successful full decode is required in addition to container probing.
-      await this.ffmpeg(["-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe", "-i", output, "-f", "null", "-"]);
+      await this.ffmpeg(["-v", "error", "-nostdin", ...inputOptions, "-i", output, "-f", "null", "-"]);
       return { bytes: await readFile(output), durationMilliseconds };
     } catch (error) {
       if (error instanceof ReportAudioValidationError) throw error;
@@ -51,7 +57,7 @@ export class ReportAudioNormalizer {
   }
 
   protected async decodedDuration(path: string): Promise<number> {
-    const progress = await this.ffmpegOutput(["-v", "error", "-nostdin", "-protocol_whitelist", "file,pipe", "-i", path,
+    const progress = await this.ffmpegOutput(["-v", "error", "-nostdin", ...inputOptions, "-i", path,
       "-map", "0:a:0", "-vn", "-t", String((REPORT_AUDIO_MAX_DURATION_MILLISECONDS + 1000) / 1000), "-progress", "pipe:1", "-nostats", "-f", "null", "-"]);
     const times = [...progress.matchAll(/^out_time_us=(\d+)\r?$/gm)].map(match => Number(match[1]) / 1000);
     return times.length ? Math.round(Math.max(...times)) : NaN;
@@ -62,7 +68,7 @@ export class ReportAudioNormalizer {
   }
 
   protected async probe(path: string): Promise<Probe> {
-    const args = ["-v", "error", "-protocol_whitelist", "file,pipe",
+    const args = ["-v", "error", ...inputOptions,
       "-show_entries", "format=duration:stream=codec_name,codec_type,channels", "-of", "json", path];
     const { stdout } = await run(process.env.FFPROBE_PATH || "ffprobe", args, { timeout: 15_000, maxBuffer: 256 * 1024 });
     return JSON.parse(stdout) as Probe;

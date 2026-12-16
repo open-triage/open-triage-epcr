@@ -1,3 +1,4 @@
+import { v5 as uuidV5 } from "uuid";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -42,24 +43,12 @@ if (mapping.catalogArtifactSha256 !== catalogSha256 || mapping.catalogVersion !=
   throw new Error("Generated database mapping does not match the committed NEMSIS catalog");
 }
 
-function uuidToBytes(uuid) {
-  return Buffer.from(uuid.replaceAll("-", ""), "hex");
-}
-
-function uuidV5(namespace, name) {
-  const digest = createHash("sha1").update(uuidToBytes(namespace)).update(name).digest();
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = digest.subarray(0, 16).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
 const mappedByElement = new Map(mapping.elements.map((item) => [item.elementId, item]));
 const elementRows = catalog.elements.map((element) => ({
   ...element,
   applicationId:
     mappedByElement.get(element.id)?.applicationId ??
-    uuidV5(mapping.applicationIdentityNamespace, `NEMSIS:${element.id}`)
+    uuidV5(`NEMSIS:${element.id}`, mapping.applicationIdentityNamespace)
 }));
 
 const client = new pg.Client({ connectionString: databaseUrl });
