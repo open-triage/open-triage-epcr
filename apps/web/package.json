@@ -45,6 +45,6 @@
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.1",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.2"
+    "typescript": "^7.0.2"
   }
 }
