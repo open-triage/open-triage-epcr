@@ -42,6 +42,6 @@
     "@types/node": "^26.6.12",
     "@types/pdfkit": "0.17.7",
     "pdfjs-dist": "5.4.624",
-    "typescript": "^5.9.2"
+    "typescript": "^7.0.2"
   }
 }
