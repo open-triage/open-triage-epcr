@@ -13,7 +13,7 @@ gradle.beforeProject { project ->
             constraints {
                 classpath 'com.android.tools.build:gradle:9.5.3'
                 // AGP 9.5 defaults to Kotlin 2.2.10, affected by CVE-2026-53914.
-                classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20'
+                classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0'
                 classpath 'com.google.guava:guava:33.8.0-jre'
                 classpath 'org.bitbucket.b_c:jose4j:0.9.7'
                 classpath 'org.bouncycastle:bcpkix-jdk18on:1.87'
