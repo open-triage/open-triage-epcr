@@ -19,13 +19,13 @@
     "test:authentication-rollout": "npm run build && REQUIRE_DATABASE_INTEGRATION=1 node --test --test-concurrency=1 tests/postgres.integration.test.mjs tests/new-patient-demo-postgres.integration.test.mjs tests/group-authentication-postgres.integration.test.mjs tests/installation-enrollment-postgres.integration.test.mjs tests/external-user-approval-postgres.integration.test.mjs tests/production-workflow-postgres.integration.test.mjs tests/production-job-postgres.integration.test.mjs tests/demo-generation-default-postgres.integration.test.mjs tests/current-shift-oidc-postgres.integration.test.mjs"
   },
   "dependencies": {
-    "@nestjs/common": "^12.7.0",
-    "@nestjs/core": "^12.7.0",
-    "@nestjs/platform-express": "^12.7.0",
+    "@nestjs/common": "^12.7.4",
+    "@nestjs/core": "^12.7.4",
+    "@nestjs/platform-express": "^12.7.4",
     "@nestjs/typeorm": "^12.0.3",
     "@open-triage/contracts": "0.2.1",
     "dotenv": "^18.0.10",
-    "fontkit": "3.0.0",
+    "fontkit": "3.1.1",
     "ipaddr.js": "2.5.0",
     "openid-client": "6.9.1",
     "pdfkit": "0.21.0",
@@ -38,7 +38,7 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.15",
-    "@types/fontkit": "2.0.8",
+    "@types/fontkit": "2.0.9",
     "@types/node": "^26.6.12",
     "@types/pdfkit": "0.17.7",
     "pdfjs-dist": "5.4.624",
