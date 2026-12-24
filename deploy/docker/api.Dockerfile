@@ -1,4 +1,4 @@
-FROM node:26-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS build
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS build
 
 WORKDIR /workspace
 COPY package.json package-lock.json tsconfig.base.json ./
@@ -16,7 +16,7 @@ COPY defines/catalog defines/catalog
 COPY defines/decision_support defines/decision_support
 RUN npm run build -w @open-triage/contracts && npm run build -w @open-triage/api
 
-FROM node:26-alpine3.24@sha256:5ad993aa6dbdfde1ee44f2e9d3cfba127e9985815965d4269b7ade77b54a8392 AS dependencies
+FROM node:26-alpine3.24@sha256:dd6f241b9c59c6b93629e3b597f4581a834bce342b9834a68cd6cb264abe113f AS dependencies
 WORKDIR /workspace
 
 # Install only the three workspaces used by the API and its operational database jobs.
