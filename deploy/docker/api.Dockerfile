@@ -32,7 +32,7 @@ RUN npm ci --omit=dev \
       --include-workspace-root=false
 
 # Copy the Node executable and production dependencies without npm, Corepack or Yarn.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS runtime
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates ffmpeg libatomic libstdc++ tzdata \
     && addgroup -g 1000 node && adduser -D -u 1000 -G node node
